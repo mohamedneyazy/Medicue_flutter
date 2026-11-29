@@ -1,0 +1,53 @@
+# MediCue app ↔ backend integration (`integrated-v1`)
+
+The app now talks to the MediCue FastAPI backend (`medicue_backend`, branch `backend-v1`).
+Every screen shows real data. Nothing is hard-coded any more.
+
+## Run it
+
+1. Start the backend (in the backend repo):
+
+   ```bash
+   alembic upgrade head
+   python -m scripts.seed          # prints test bottles with their pairing codes
+   uvicorn app.main:app --host 0.0.0.0 --port 8000
+   python -m app.worker            # second terminal: creates doses, marks missed ones
+   ```
+
+2. Run the app:
+
+   | Where the app runs | Command |
+   |---|---|
+   | Android emulator | `flutter run` (uses `http://10.0.2.2:8000/api/v1`) |
+   | Chrome / Windows / iOS simulator | `flutter run` (uses `http://127.0.0.1:8000/api/v1`) |
+   | Real phone on the same Wi-Fi | `flutter run --dart-define=API_BASE_URL=http://<laptop-ip>:8000/api/v1` |
+
+   Debug Android builds allow plain HTTP. Release builds need the backend on HTTPS.
+
+## Where things are
+
+| File | What it does |
+|---|---|
+| `lib/config.dart` | Backend address (`API_BASE_URL`). |
+| `lib/api/api_client.dart` | HTTP client: adds the token, refreshes it on 401, turns error bodies into `ApiException`. |
+| `lib/api/token_store.dart` | Keeps the refresh token in secure storage ("Remember me"). |
+| `lib/api/medicue_api.dart` | One typed method per backend endpoint. |
+| `lib/models/models.dart` | Dart classes for the backend's JSON. |
+| `lib/services/app_session.dart` | Signed-in user, login/register/logout, auto-login on start. |
+| `lib/pages/home_router.dart` | Patient → `PatientDashboard`, caregiver → `CaregiverDashboard`. |
+
+## Rules worth knowing
+
+- **Reminders need a bottle.** A schedule belongs to a bottle slot, so "Add Medicine" puts
+  the medicine in a free slot and then creates the schedule. With no bottle paired, the medicine
+  is saved without reminders.
+- **Times:** the backend stores UTC. The app shows `toLocal()` and sends reminder times as
+  `"HH:MM"` in the patient's timezone, which is taken from the phone at sign-up.
+- **Errors:** the backend's `detail` text is written for users. The app shows it as is.
+- **Not available yet in the backend:** password reset, Google sign-in, push notifications.
+  Those buttons say so.
+
+## Tests
+
+`flutter test` runs `test/api_client_test.dart`: login, token refresh (including a single shared
+refresh), session expiry, error mapping and request shapes.

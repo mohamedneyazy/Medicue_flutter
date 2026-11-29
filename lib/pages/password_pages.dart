@@ -27,11 +27,12 @@ class _ForgotPasswordPageState
 
   void continueReset() {
     if (formKey.currentState!.validate()) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => ResetPasswordPage(
-            email: emailController.text.trim(),
+      // The backend has no password-reset endpoint yet (it needs email
+      // sending). ResetPasswordPage stays for when it does.
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Password reset isn't available yet. Ask the MediCue team to reset it for you.",
           ),
         ),
       );

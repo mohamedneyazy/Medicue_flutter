@@ -1,10 +1,12 @@
 
 import 'package:flutter/material.dart';
 
+import '../services/app_session.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/ui_helpers.dart';
+import 'home_router.dart';
 import 'register_page.dart';
 import 'password_pages.dart';
-import 'patient_dashboard.dart';
 import 'splash_page.dart';
 
 class LoginPage extends StatefulWidget {
@@ -22,6 +24,7 @@ class _LoginPageState extends State<LoginPage> {
 
   bool hidePassword = true;
   bool rememberMe = true;
+  bool loading = false;
 
   @override
   void dispose() {
@@ -30,23 +33,21 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  void login() {
-    if (formKey.currentState!.validate()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Login form validated. Backend not connected yet.'),
-        ),
+  Future<void> login() async {
+    if (!formKey.currentState!.validate()) return;
+    setState(() => loading = true);
+    try {
+      final user = await session.login(
+        emailController.text.trim(),
+        passwordController.text,
+        remember: rememberMe,
       );
+      if (mounted) goHome(context, user);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => loading = false);
     }
-  }
-
-  void skipLogin() {
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const PatientDashboard(),
-      ),
-    );
   }
 
   @override
@@ -233,27 +234,10 @@ class _LoginPageState extends State<LoginPage> {
                 PrimaryButton(
                   text: 'Log In',
                   onPressed: login,
+                  loading: loading,
                 ),
 
-                const SizedBox(height: 12),
-
-                // Skip for Now Button
-
-                Center(
-                  child: TextButton(
-                    onPressed: skipLogin,
-                    child: const Text(
-                      'Skip for Now',
-                      style: TextStyle(
-                        color: AppColors.primary,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 15),
+                const SizedBox(height: 27),
 
                 // Divider
 
