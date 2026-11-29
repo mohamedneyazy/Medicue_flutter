@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../models/models.dart';
+import '../services/app_session.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/ui_helpers.dart';
+import 'home_router.dart';
 import 'login_page.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -22,6 +26,8 @@ class _RegisterPageState extends State<RegisterPage> {
 
   bool hidePassword = true;
   bool hideConfirm = true;
+  bool consent = false;
+  bool loading = false;
 
   @override
   void dispose() {
@@ -32,7 +38,7 @@ class _RegisterPageState extends State<RegisterPage> {
     super.dispose();
   }
 
-  void register() {
+  Future<void> register() async {
     if (selectedRole == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -44,15 +50,26 @@ class _RegisterPageState extends State<RegisterPage> {
       return;
     }
 
-    if (formKey.currentState!.validate()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Registration form validated for $selectedRole. '
-                'Backend not connected yet.',
-          ),
-        ),
+    if (!formKey.currentState!.validate()) return;
+
+    if (!consent) {
+      showInfo(context, 'Please accept how MediCue stores your health data.');
+      return;
+    }
+
+    setState(() => loading = true);
+    try {
+      final user = await session.register(
+        email: emailController.text.trim(),
+        password: passwordController.text,
+        fullName: nameController.text.trim(),
+        role: selectedRole == 'Caregiver' ? UserRole.caregiver : UserRole.patient,
       );
+      if (mounted) goHome(context, user);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => loading = false);
     }
   }
 
@@ -310,11 +327,37 @@ class _RegisterPageState extends State<RegisterPage> {
                   ),
                 ),
 
-                const SizedBox(height: 25),
+                const SizedBox(height: 14),
+
+                // Consent (required by the backend: Egypt's Law 151/2020)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Checkbox(
+                      value: consent,
+                      activeColor: AppColors.primary,
+                      onChanged: (value) => setState(() => consent = value ?? false),
+                    ),
+                    const Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: Text(
+                          'I agree that MediCue stores my medicine and dose data to send '
+                          'reminders. MediCue gives information only and does not replace '
+                          'a doctor or pharmacist.',
+                          style: TextStyle(fontSize: 12, color: AppColors.textGrey),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 14),
 
                 PrimaryButton(
                   text: 'Create Account',
                   onPressed: register,
+                  loading: loading,
                 ),
 
                 const SizedBox(height: 18),
