@@ -78,7 +78,8 @@ class _DoseIQAppState extends State<DoseIQApp> with WidgetsBindingObserver {
   }
 }
 
-/// Signs back in with the saved refresh token, or shows the splash screen.
+/// Shows the splash screen while signing back in with the saved refresh
+/// token, then opens the home page (or keeps the splash if signed out).
 class StartupGate extends StatefulWidget {
   const StartupGate({super.key});
 
@@ -94,11 +95,11 @@ class _StartupGateState extends State<StartupGate> {
     return FutureBuilder<AppUser?>(
       future: _restoring,
       builder: (context, snapshot) {
+        // The splash shows while the saved session is checked, so the app
+        // opens straight into it; the button appears once we know the user
+        // is signed out.
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            backgroundColor: AppColors.background,
-            body: Center(child: CircularProgressIndicator(color: AppColors.primary)),
-          );
+          return const SplashPage(showActions: false);
         }
         final user = snapshot.data;
         if (user == null) return const SplashPage();

@@ -3,4 +3,7 @@
     <color name="ic_launcher_background">#FFFFFF</color>
     <!-- Tint of the notification bar icon (MediCue teal). -->
     <color name="notification_color">#00B4C8</color>
+    <!-- Background of the launch screen. Same as the top of the splash page
+         gradient, so the app opens straight into the splash page. -->
+    <color name="splash_background">#F5FCFF</color>
 </resources>
