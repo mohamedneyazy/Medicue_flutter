@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import '../widgets/animated_medicue_logo.dart';
 import '../widgets/common_widgets.dart';
-import 'login_page.dart';
 import 'register_page.dart';
 
 class SplashPage extends StatefulWidget {
@@ -46,31 +45,6 @@ class _SplashPageState extends State<SplashPage>
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 500),
         pageBuilder: (_, animation, __) => const RegisterPage(),
-        transitionsBuilder: (_, animation, __, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          );
-          return FadeTransition(
-            opacity: curved,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.04),
-                end: Offset.zero,
-              ).animate(curved),
-              child: child,
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _openLogin() {
-    Navigator.of(context).push(
-      PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 500),
-        pageBuilder: (_, animation, __) => const LoginPage(),
         transitionsBuilder: (_, animation, __, child) {
           final curved = CurvedAnimation(
             parent: animation,
