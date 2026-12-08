@@ -114,17 +114,24 @@ class CardBox extends StatelessWidget {
 
 class IconTile extends StatelessWidget {
   final IconData icon;
-  const IconTile(this.icon, {super.key});
+  final Color color;
+  final Color background;
+  const IconTile(
+    this.icon, {
+    super.key,
+    this.color = AppColors.primary,
+    this.background = AppColors.lightBlue,
+  });
 
   @override
   Widget build(BuildContext context) => Container(
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: AppColors.lightBlue,
+          color: background,
           borderRadius: BorderRadius.circular(14),
         ),
-        child: Icon(icon, color: AppColors.primary, size: 25),
+        child: Icon(icon, color: color, size: 25),
       );
 }
 
@@ -137,22 +144,32 @@ Future<String?> promptText(
   TextInputType keyboardType = TextInputType.text,
   String? Function(String?)? validator,
   String action = 'Save',
+  Widget? intro,
 }) {
   final controller = TextEditingController(text: initial);
   final formKey = GlobalKey<FormState>();
+  final field = TextFormField(
+    controller: controller,
+    autofocus: true,
+    keyboardType: keyboardType,
+    decoration: InputDecoration(labelText: label),
+    validator: validator,
+  );
   return showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(title),
       content: Form(
         key: formKey,
-        child: TextFormField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: keyboardType,
-          decoration: InputDecoration(labelText: label),
-          validator: validator,
-        ),
+        child: intro == null
+            ? field
+            : SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [intro, const SizedBox(height: 8), field],
+                ),
+              ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),

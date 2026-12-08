@@ -3,12 +3,15 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../services/app_session.dart';
+import '../widgets/camera_widgets.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/ui_helpers.dart';
 import 'add_medicine_page.dart';
 import 'caregivers_page.dart';
 import 'devices_page.dart';
+import 'dose_photos_page.dart';
 import 'notifications_page.dart';
+import 'privacy_camera_page.dart';
 
 class PatientDashboard extends StatefulWidget {
   const PatientDashboard({super.key});
@@ -84,6 +87,26 @@ class _PatientDashboardState extends State<PatientDashboard> {
   int get takenCount => todayDoses.where((d) => d.isDone).length;
 
   int get remainingCount => todayDoses.where((d) => d.isPending).length;
+
+  /// Doses the bottle wasn't sure about (today and the last 7 days), newest first.
+  List<Dose> get dosesToConfirm {
+    final byId = <String, Dose>{
+      for (final d in [...historyDoses, ...todayDoses])
+        if (d.needsConfirmation) d.id: d,
+    };
+    return byId.values.toList()..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
+  }
+
+  Future<void> answerConfirmation(Dose dose, bool taken) async {
+    setState(() => busyDoses.add(dose.id));
+    try {
+      if (await sendDoseConfirmation(context, dose.id, taken: taken)) await loadAll();
+    } finally {
+      if (mounted) setState(() => busyDoses.remove(dose.id));
+    }
+  }
+
+  void openPhotos(Dose dose) => openPage(DosePhotosPage(dose: dose));
 
   Future<void> markAsTaken(Dose dose) async {
     setState(() => busyDoses.add(dose.id));
@@ -272,6 +295,20 @@ class _PatientDashboardState extends State<PatientDashboard> {
           buildProgressCard(),
 
           const SizedBox(height: 25),
+
+          if (dosesToConfirm.isNotEmpty) ...[
+            sectionTitle('Please Confirm'),
+            const SizedBox(height: 12),
+            ...dosesToConfirm.map(
+              (d) => ConfirmDoseCard(
+                dose: d,
+                busy: busyDoses.contains(d.id),
+                onAnswer: (taken) => answerConfirmation(d, taken),
+                onSeePhoto: () => openPhotos(d),
+              ),
+            ),
+            const SizedBox(height: 15),
+          ],
 
           sectionTitle('Next Medication'),
 
@@ -598,6 +635,7 @@ class _PatientDashboardState extends State<PatientDashboard> {
   // DOSE ITEM
 
   Widget buildDoseItem(Dose dose, {bool showDay = false}) {
+    final canSeePhoto = (dose.isDone && dose.takenByBottle) || dose.needsConfirmation;
     return CardBox(
       child: Row(
         children: [
@@ -621,13 +659,45 @@ class _PatientDashboardState extends State<PatientDashboard> {
                     showDay ? formatDayTime(dose.scheduledAt) : formatTime(dose.scheduledAt),
                     'Slot ${dose.slotNumber}',
                     if (dose.takenAt != null) 'taken ${formatTime(dose.takenAt!)}',
-                    if (dose.source == 'device') 'by bottle',
+                    // Older servers: no verified_by, only the source.
+                    if (dose.verifiedBy == null && dose.source == 'device') 'by bottle',
                   ].join(' • '),
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textGrey,
                   ),
                 ),
+                if (DoseVerificationBadge.showsFor(dose) || canSeePhoto) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (DoseVerificationBadge.showsFor(dose)) DoseVerificationBadge(dose),
+                      if (canSeePhoto)
+                        InkWell(
+                          onTap: () => openPhotos(dose),
+                          borderRadius: BorderRadius.circular(8),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.photo_outlined, size: 15, color: AppColors.primary),
+                                SizedBox(width: 3),
+                                Text('See photo',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w600)),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -945,6 +1015,8 @@ class _PatientDashboardState extends State<PatientDashboard> {
             () => openPage(const DevicesPage())),
         profileOption(Icons.people_outline, 'My Caregivers',
             () => openPage(const CaregiversPage())),
+        profileOption(Icons.privacy_tip_outlined, 'Privacy & camera',
+            () => openPage(const PrivacyCameraPage())),
         profileOption(Icons.notifications_outlined, 'Notifications',
             () => openPage(const NotificationsPage())),
         profileOption(Icons.logout, 'Log Out', () => session.logout()),

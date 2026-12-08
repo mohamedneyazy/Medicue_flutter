@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../services/app_session.dart';
+import '../widgets/camera_widgets.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/ui_helpers.dart';
 import 'notifications_page.dart';
@@ -266,10 +267,28 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
                                             fontWeight: FontWeight.bold, color: AppColors.dark)),
                                     Text(
                                       // Shown in this phone's time zone.
-                                      '${formatTime(d.scheduledAt)} • Slot ${d.slotNumber}',
+                                      [
+                                        formatTime(d.scheduledAt),
+                                        'Slot ${d.slotNumber}',
+                                        if (d.takenAt != null) 'taken ${formatTime(d.takenAt!)}',
+                                      ].join(' • '),
                                       style: const TextStyle(
                                           fontSize: 12, color: AppColors.textGrey),
                                     ),
+                                    // Read-only: only the patient can confirm or see photos.
+                                    if (DoseVerificationBadge.showsFor(d)) ...[
+                                      const SizedBox(height: 6),
+                                      DoseVerificationBadge(d),
+                                      if (d.needsConfirmation)
+                                        const Padding(
+                                          padding: EdgeInsets.only(top: 4),
+                                          child: Text(
+                                            'Waiting for the patient to confirm in the app.',
+                                            style: TextStyle(
+                                                fontSize: 11, color: AppColors.textGrey),
+                                          ),
+                                        ),
+                                    ],
                                   ],
                                 ),
                               ),

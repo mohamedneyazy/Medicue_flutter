@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../api/api_client.dart';
 import '../models/models.dart';
 import '../services/app_session.dart';
+import '../widgets/camera_widgets.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/ui_helpers.dart';
 import 'devices_page.dart';
@@ -192,6 +193,7 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
             daysOfWeek: scheduleDays,
           );
         }
+        await showBottleCounts(choice.device);
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -202,6 +204,22 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
       if (mounted) showError(context, e);
     } finally {
       if (mounted) setState(() => saving = false);
+    }
+  }
+
+  /// After saving: what each slot of the bottle holds now. Never fails the save.
+  Future<void> showBottleCounts(Device device) async {
+    try {
+      final slots = await session.api.slots(device.id);
+      if (!mounted) return;
+      await showSlotCounts(
+        context,
+        bottleName: device.name,
+        slots: slots,
+        cameraOn: cameraStateFor(session.user, device) == CameraState.on,
+      );
+    } catch (_) {
+      // The medicine is saved; the summary is only a convenience.
     }
   }
 
@@ -389,6 +407,8 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
             return null;
           },
         ),
+        const SizedBox(height: 12),
+        const RefillGuide(),
       ],
     );
   }

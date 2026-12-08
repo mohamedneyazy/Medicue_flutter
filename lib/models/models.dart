@@ -3,6 +3,7 @@
 library;
 
 DateTime? _date(Object? v) => v == null ? null : DateTime.parse(v as String);
+double? _double(Object? v) => (v as num?)?.toDouble();
 
 class UserRole {
   static const admin = 0;
@@ -18,6 +19,9 @@ class AppUser {
   final int role;
   final String? phoneNumber;
 
+  /// When the patient allowed the bottle's camera; null = no photos are taken.
+  final DateTime? photoConsentAt;
+
   const AppUser({
     required this.id,
     required this.email,
@@ -25,9 +29,11 @@ class AppUser {
     required this.timezone,
     required this.role,
     this.phoneNumber,
+    this.photoConsentAt,
   });
 
   bool get isCaregiver => role == UserRole.caregiver;
+  bool get hasPhotoConsent => photoConsentAt != null;
   String get firstName => fullName.trim().split(RegExp(r'\s+')).first;
 
   factory AppUser.fromJson(Map<String, dynamic> j) => AppUser(
@@ -37,6 +43,7 @@ class AppUser {
         timezone: j['timezone'] as String,
         role: j['role'] as int,
         phoneNumber: j['phone_number'] as String?,
+        photoConsentAt: _date(j['photo_consent_at']),
       );
 }
 
@@ -99,6 +106,19 @@ class CatalogItem {
       );
 }
 
+/// What confirmed a take (Dose.verifiedBy).
+class VerifiedBy {
+  /// The bottle's camera saw the pills leave the strip.
+  static const camera = 'camera';
+
+  /// The drawer or lid opened in the dose window (no camera count).
+  static const device = 'device';
+
+  /// The patient, in the app.
+  static const app = 'app';
+  static const auto = 'auto';
+}
+
 /// pending, taken, late, missed, skipped
 class DoseStatus {
   static const pending = 'pending';
@@ -120,6 +140,15 @@ class Dose {
   final String status;
   final String? source;
 
+  /// camera, device, app, auto (see [VerifiedBy]) or null.
+  final String? verifiedBy;
+
+  /// 0..1, how sure the camera was. Null unless [verifiedBy] is camera.
+  final double? confidence;
+
+  /// The bottle isn't sure this dose was taken: ask the patient.
+  final bool needsConfirmation;
+
   const Dose({
     required this.id,
     required this.scheduleId,
@@ -131,10 +160,17 @@ class Dose {
     required this.takenAt,
     required this.status,
     required this.source,
+    this.verifiedBy,
+    this.confidence,
+    this.needsConfirmation = false,
   });
 
   bool get isPending => status == DoseStatus.pending;
   bool get isDone => status == DoseStatus.taken || status == DoseStatus.late;
+  bool get isCameraVerified => verifiedBy == VerifiedBy.camera;
+
+  /// The bottle recorded this take (camera or drawer), so a photo may exist.
+  bool get takenByBottle => verifiedBy == VerifiedBy.camera || verifiedBy == VerifiedBy.device;
 
   factory Dose.fromJson(Map<String, dynamic> j) => Dose(
         id: j['id'] as String,
@@ -147,6 +183,9 @@ class Dose {
         takenAt: _date(j['taken_at']),
         status: j['status'] as String,
         source: j['source'] as String?,
+        verifiedBy: j['verified_by'] as String?,
+        confidence: _double(j['confidence']),
+        needsConfirmation: j['needs_confirmation'] as bool? ?? false,
       );
 }
 
@@ -191,6 +230,12 @@ class Device {
   final DateTime? lastSeenAt;
   final bool isOnline;
 
+  /// Bottle model, e.g. drawer-v1 (one drawer with 4 slots and a camera).
+  final String? hardwareVersion;
+
+  /// The camera may take photos (it also needs the patient's photo consent).
+  final bool cameraEnabled;
+
   const Device({
     required this.id,
     required this.serialNumber,
@@ -198,6 +243,8 @@ class Device {
     required this.firmwareVersion,
     required this.lastSeenAt,
     required this.isOnline,
+    this.hardwareVersion,
+    this.cameraEnabled = false,
   });
 
   factory Device.fromJson(Map<String, dynamic> j) => Device(
@@ -207,6 +254,8 @@ class Device {
         firmwareVersion: j['firmware_version'] as String,
         lastSeenAt: _date(j['last_seen_at']),
         isOnline: j['is_online'] as bool,
+        hardwareVersion: j['hardware_version'] as String?,
+        cameraEnabled: j['camera_enabled'] as bool? ?? false,
       );
 }
 
@@ -303,6 +352,19 @@ class CareLink {
       );
 }
 
+/// Notification types (AppNotification.type).
+class NotificationType {
+  static const doseDue = 'dose_due';
+  static const doseMissed = 'dose_missed';
+  static const caregiverMissed = 'caregiver_missed';
+  static const lowSupply = 'low_supply';
+  static const deviceOffline = 'device_offline';
+  static const doseUnconfirmed = 'dose_unconfirmed';
+  static const wrongSlot = 'wrong_slot';
+  static const stripUnreadable = 'strip_unreadable';
+  static const possibleDoubleDose = 'possible_double_dose';
+}
+
 class AppNotification {
   final String id;
   final String type;
@@ -313,6 +375,9 @@ class AppNotification {
   final DateTime? scheduledAt;
   final String? patientId;
 
+  /// The sentence to show, written by the server. Null from an older server.
+  final String? message;
+
   const AppNotification({
     required this.id,
     required this.type,
@@ -322,9 +387,24 @@ class AppNotification {
     required this.slotNumber,
     required this.scheduledAt,
     required this.patientId,
+    this.message,
   });
 
   bool get isRead => readAt != null;
+
+  /// The dose this notification is about. The id is `<type>:<dose_id>[:...]` for
+  /// dose_missed, caregiver_missed, dose_unconfirmed and possible_double_dose.
+  String? get doseId {
+    const doseTypes = {
+      NotificationType.doseMissed,
+      NotificationType.caregiverMissed,
+      NotificationType.doseUnconfirmed,
+      NotificationType.possibleDoubleDose,
+    };
+    if (!doseTypes.contains(type)) return null;
+    final parts = id.split(':');
+    return parts.length >= 2 && parts[1].isNotEmpty ? parts[1] : null;
+  }
 
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
         id: j['id'] as String,
@@ -335,6 +415,77 @@ class AppNotification {
         slotNumber: j['slot_number'] as int?,
         scheduledAt: _date(j['scheduled_at']),
         patientId: j['patient_id'] as String?,
+        message: j['message'] as String?,
+      );
+}
+
+/// Which side of a blister strip faced the camera.
+class StripSide {
+  /// Bubbles up (the normal way).
+  static const front = 'front';
+
+  /// Foil up (upside down).
+  static const back = 'back';
+  static const mixed = 'mixed';
+  static const none = 'none';
+}
+
+/// What the camera saw in one slot of a photo.
+class PhotoReading {
+  final int slotNumber;
+
+  /// Null when the slot could not be read.
+  final int? pillsLeft;
+  final int? pocketsUsed;
+  final String stripSide;
+  final double confidence;
+
+  const PhotoReading({
+    required this.slotNumber,
+    required this.pillsLeft,
+    required this.pocketsUsed,
+    required this.stripSide,
+    required this.confidence,
+  });
+
+  bool get isReadable => pillsLeft != null;
+
+  factory PhotoReading.fromJson(Map<String, dynamic> j) => PhotoReading(
+        slotNumber: j['slot_number'] as int,
+        pillsLeft: j['pills_left'] as int?,
+        pocketsUsed: j['pockets_used'] as int?,
+        stripSide: j['strip_side'] as String? ?? StripSide.none,
+        confidence: _double(j['confidence']) ?? 0,
+      );
+}
+
+/// A drawer photo behind a dose (GET /doses/{id}/photos). [url] works until
+/// [expiresAt] (a few minutes): ask for the list again for fresh links.
+class DosePhoto {
+  final String snapshotId;
+  final DateTime capturedAt;
+  final String url;
+  final DateTime? expiresAt;
+  final List<PhotoReading> readings;
+
+  const DosePhoto({
+    required this.snapshotId,
+    required this.capturedAt,
+    required this.url,
+    required this.expiresAt,
+    required this.readings,
+  });
+
+  factory DosePhoto.fromJson(Map<String, dynamic> j) => DosePhoto(
+        snapshotId: j['snapshot_id'] as String,
+        capturedAt: _date(j['captured_at'])!,
+        url: j['url'] as String,
+        expiresAt: _date(j['expires_at']),
+        readings: ((j['readings'] as List?) ?? const [])
+            .cast<Map<String, dynamic>>()
+            .map(PhotoReading.fromJson)
+            .toList()
+          ..sort((a, b) => a.slotNumber.compareTo(b.slotNumber)),
       );
 }
 

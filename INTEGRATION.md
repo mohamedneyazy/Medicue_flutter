@@ -59,6 +59,29 @@ Every screen shows real data. Nothing is hard-coded any more.
 - **Push notifications** work once Firebase is set up (`docs/PUSH_SETUP.md`); until then the
   app runs without them.
 
+## Camera (drawer bottle)
+
+The drawer bottle (`hardware_version` `drawer-v1`: one drawer, 4 slots of blister strips, a camera on
+top) uploads a photo after every drawer close; the server counts the pills left per slot and decides
+the doses. The app shows the results. Shared pieces are in `lib/widgets/camera_widgets.dart`.
+
+| Screen | How to get there | Endpoints |
+|---|---|---|
+| **Privacy & camera** (`lib/pages/privacy_camera_page.dart`): the photo-consent switch and a plain note (the camera only sees the closed drawer, photos kept 7 days, only the patient sees them, Law 151/2020). Turning it off asks first, because the server deletes every photo. | Patient: Profile tab → Privacy & camera. Also My Bottle → "Turn on photo consent". | `PATCH /users/me {"photo_consent": true\|false}`; `UserOut.photo_consent_at` |
+| **My Bottle** (`devices_page.dart`): per bottle a Camera switch and a status line: "Turn on photo consent to use the camera" (with a button to the consent page), "Camera off for this bottle" or "Camera on". Refill shows the refill guide; after saving, a dialog lists every slot's count. | Home → Quick Access → My Bottle, or Profile → My Bottle. | `PATCH /devices/{id} {"camera_enabled": bool}`; `GET /devices/{id}/slots` (`pills_remaining` is the camera's count when the camera is on) |
+| **Dose cards** (`patient_dashboard.dart`): badge "Verified by camera" (`verified_by` camera) or "Taken • by bottle" (device); "See photo" on those doses. Doses with `needs_confirmation` (today and the last 7 days) appear at the top of Home under "Please Confirm" as "Did you take your …?" with Yes / No. | Home tab; History tab for the badges. | `POST /doses/{id}/confirm {"taken": bool}` (409 `DOSE_CONFIRMATION_NOT_NEEDED` = already answered) |
+| **Dose photo** (`dose_photos_page.dart`): the drawer photo(s) with what the camera saw per slot ("Slot 1 · 9 pills left · bubbles up" / "foil up" / "unreadable"); tap a photo to zoom; "No photo for this dose" when the list is empty. | "See photo" on a dose card, or on a "Please Confirm" card. | `GET /doses/{id}/photos` (patient only) |
+| **Notifications** (`notifications_page.dart`): shows the server's `message` for every type (local text if it is missing), with distinct icons/colours for `dose_unconfirmed`, `wrong_slot`, `strip_unreadable`, `possible_double_dose`. Tapping `dose_unconfirmed` asks "Did you take your …?" for the dose in the notification id (`dose_unconfirmed:<dose_id>`); `strip_unreadable` explains "Turn the strip bubbles up, then close the drawer". | Bell icon on Home. | `GET /notifications` |
+| **Add Medicine** (`add_medicine_page.dart`): the refill guide (one strip piece per slot, bubbles up, close the drawer fully) under the slot fields; after saving, the slot counts. | Medicines tab → Add New Medicine. | `PUT /devices/{id}/slots/{n}`, `GET /devices/{id}/slots` |
+| **Caregiver: patient's day** (`caregiver_dashboard.dart`): the same badges and "Needs confirming" (read-only, "Waiting for the patient to confirm"). No photos: caregivers can't see them. | Caregiver home → a patient. | `GET /caregivers/patients/{id}/doses/today` |
+
+Photo links expire after about 5 minutes. The viewer fetches a fresh list each time it opens and once
+more if an image fails to load. With local storage the link is `/api/v1/snapshots/file?token=...` on
+the API itself (no auth header needed); with Supabase it is a signed Supabase URL.
+
+The camera status shown is what the app can know: photo consent, then the bottle's `camera_enabled`.
+The server-wide `CAMERA_MODE` (off/shadow/on) is not exposed to the app.
+
 ## Tests
 
 `flutter test` runs `test/api_client_test.dart`: login, token refresh (including a single shared
@@ -66,3 +89,7 @@ refresh), session expiry, error mapping and request shapes; and `test/push_notif
 phone registration, taps, logout and session expiry with a fake Firebase; and
 `test/password_reset_test.dart`: the forgot/reset API calls and the two pages (validation, wrong
 code, resend cooldown, rate limiting).
+`test/camera_test.dart` covers the camera calls (confirm, photos, photo consent, camera switch), parsing of
+the new fields (also from an older server without them), and widget tests for the badges, the confirm
+prompt on the dashboard, the photo viewer (empty list, one refetch on a failed image), the consent
+switch, the bottle camera switch and the `dose_unconfirmed` notification.

@@ -105,6 +105,13 @@ class MediCueApi {
     return AppUser.fromJson(data as Json);
   }
 
+  /// Allows (true) or stops (false) the bottle's camera for this account.
+  /// Withdrawing consent deletes every stored photo of the account.
+  Future<AppUser> setPhotoConsent(bool consent) async {
+    final data = await client.patch('/users/me', body: {'photo_consent': consent});
+    return AppUser.fromJson(data as Json);
+  }
+
   // ------------------------------------------------------------- catalog
 
   Future<List<CatalogItem>> searchCatalog(String query, {int limit = 8}) async {
@@ -150,6 +157,18 @@ class MediCueApi {
   }
 
   Future<void> unpairDevice(String deviceId) => client.delete('/devices/$deviceId');
+
+  /// Renames the bottle and/or switches its camera. Send at least one.
+  Future<Device> updateDevice(String deviceId, {String? name, bool? cameraEnabled}) async {
+    final data = await client.patch('/devices/$deviceId', body: {
+      if (name != null) 'name': name,
+      if (cameraEnabled != null) 'camera_enabled': cameraEnabled,
+    });
+    return Device.fromJson(data as Json);
+  }
+
+  Future<Device> setCameraEnabled(String deviceId, bool enabled) =>
+      updateDevice(deviceId, cameraEnabled: enabled);
 
   Future<List<Slot>> slots(String deviceId) async =>
       _list(await client.get('/devices/$deviceId/slots'), Slot.fromJson);
@@ -220,6 +239,17 @@ class MediCueApi {
 
   Future<Dose> skipDose(String doseId) async =>
       Dose.fromJson(await client.post('/doses/$doseId/skip') as Json);
+
+  /// Answers "Did you take it?" for a dose with needsConfirmation. Throws
+  /// [ApiException] with code DOSE_CONFIRMATION_NOT_NEEDED (409) when it was
+  /// already answered. Patient only.
+  Future<Dose> confirmDose(String doseId, {required bool taken}) async =>
+      Dose.fromJson(await client.post('/doses/$doseId/confirm', body: {'taken': taken}) as Json);
+
+  /// The drawer photos behind a dose, oldest first. Each url works for a few
+  /// minutes only: call again for fresh links. Patient only (404 for others).
+  Future<List<DosePhoto>> getDosePhotos(String doseId) async =>
+      _list(await client.get('/doses/$doseId/photos'), DosePhoto.fromJson);
 
   // ---------------------------------------------------------- caregivers
 

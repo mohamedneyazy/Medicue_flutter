@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../models/models.dart';
 import '../services/app_session.dart';
+import '../widgets/camera_widgets.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/ui_helpers.dart';
+import 'privacy_camera_page.dart';
 
-/// "My Bottle": pair a MediCue bottle, see its slots, refill or unpair.
+/// "My Bottle": pair a MediCue bottle, see its slots, refill or unpair, and
+/// switch its camera on or off.
 class DevicesPage extends StatefulWidget {
   const DevicesPage({super.key});
 
@@ -18,6 +21,7 @@ class _DevicesPageState extends State<DevicesPage> {
   Map<String, List<Slot>> slots = {};
   bool loading = true;
   Object? error;
+  final Set<String> savingCamera = {};
 
   @override
   void initState() {
@@ -123,6 +127,7 @@ class _DevicesPageState extends State<DevicesPage> {
       initial: '${slot.pillsRemaining}',
       keyboardType: TextInputType.number,
       action: 'Refill',
+      intro: const RefillGuide(compact: true),
       validator: (v) {
         final n = int.tryParse(v?.trim() ?? '');
         return (n == null || n < 0 || n > 1000) ? 'Enter a number from 0 to 1000' : null;
@@ -132,9 +137,103 @@ class _DevicesPageState extends State<DevicesPage> {
     try {
       await session.api.refillSlot(device.id, slot.slotNumber, int.parse(value));
       await load();
+      if (!mounted) return;
+      final current = devices.where((d) => d.id == device.id).firstOrNull ?? device;
+      await showSlotCounts(
+        context,
+        bottleName: current.name,
+        slots: slots[device.id] ?? const [],
+        cameraOn: cameraStateFor(session.user, current) == CameraState.on,
+      );
     } catch (e) {
       if (mounted) showError(context, e);
     }
+  }
+
+  Future<void> setCamera(Device device, bool enabled) async {
+    setState(() => savingCamera.add(device.id));
+    try {
+      final updated = await session.api.setCameraEnabled(device.id, enabled);
+      if (!mounted) return;
+      setState(() {
+        devices = [for (final d in devices) d.id == updated.id ? updated : d];
+      });
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => savingCamera.remove(device.id));
+    }
+  }
+
+  Future<void> openConsent() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const PrivacyCameraPage()));
+    if (mounted) setState(() {}); // consent may have changed (session.user)
+  }
+
+  Widget buildCamera(Device device) {
+    final state = cameraStateFor(session.user, device);
+    final saving = savingCamera.contains(device.id);
+    final (bg, fg) = switch (state) {
+      CameraState.on => CameraColors.verified,
+      CameraState.offForBottle => (const Color(0xFFF0F2F5), AppColors.textGrey),
+      CameraState.noConsent => CameraColors.confirm,
+    };
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                state == CameraState.on
+                    ? Icons.photo_camera_outlined
+                    : Icons.no_photography_outlined,
+                color: fg,
+                size: 20,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Camera',
+                        style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.dark)),
+                    Text(
+                      cameraStateLabel(state),
+                      key: Key('camera-status-${device.id}'),
+                      style: TextStyle(fontSize: 12, color: fg),
+                    ),
+                  ],
+                ),
+              ),
+              if (saving)
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: SizedBox(
+                      width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                )
+              else
+                Switch(
+                  key: Key('camera-switch-${device.id}'),
+                  value: device.cameraEnabled,
+                  activeThumbColor: AppColors.primary,
+                  onChanged: (v) => setCamera(device, v),
+                ),
+            ],
+          ),
+          if (state == CameraState.noConsent)
+            Padding(
+              padding: const EdgeInsets.only(left: 22),
+              child: TextButton(
+                onPressed: openConsent,
+                child: const Text('Turn on photo consent'),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> unpair(Device device) async {
@@ -195,6 +294,8 @@ class _DevicesPageState extends State<DevicesPage> {
               ),
             ],
           ),
+          const SizedBox(height: 12),
+          buildCamera(device),
           const Divider(height: 24),
           ...deviceSlots.map(
             (slot) => ListTile(
