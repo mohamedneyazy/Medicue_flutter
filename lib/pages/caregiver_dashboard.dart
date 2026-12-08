@@ -26,6 +26,13 @@ class _CaregiverDashboardState extends State<CaregiverDashboard> {
   void initState() {
     super.initState();
     load();
+    session.push?.received.addListener(load); // a push arrived: refresh
+  }
+
+  @override
+  void dispose() {
+    session.push?.received.removeListener(load);
+    super.dispose();
   }
 
   Future<void> load() async {

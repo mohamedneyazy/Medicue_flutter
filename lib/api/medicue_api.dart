@@ -245,4 +245,18 @@ class MediCueApi {
 
   Future<void> markRead(String notificationId) =>
       client.post('/notifications/${Uri.encodeComponent(notificationId)}/read');
+
+  // ------------------------------------------------- push notifications
+
+  /// Registers this phone for pushes. Safe to repeat (every login, new token).
+  Future<void> registerPushToken(String token, String platform) =>
+      client.post('/users/me/push-tokens', body: {'token': token, 'platform': platform});
+
+  /// Stops pushes to this phone. Call before logout.
+  Future<void> unregisterPushToken(String token) =>
+      client.delete('/users/me/push-tokens/${Uri.encodeComponent(token)}');
+
+  /// Sends a test push to every phone of the signed-in user.
+  Future<PushTestResult> sendTestPush() async =>
+      PushTestResult.fromJson(await client.post('/users/me/push-test') as Json);
 }

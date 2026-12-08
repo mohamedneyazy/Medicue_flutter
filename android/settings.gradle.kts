@@ -21,6 +21,8 @@ plugins {
     id("com.android.application") version "8.7.0" apply false
     // 2.1+ is needed by flutter_timezone 5 and recommended by current Flutter.
     id("org.jetbrains.kotlin.android") version "2.1.0" apply false
+    // Firebase push notifications (reads android/app/google-services.json).
+    id("com.google.gms.google-services") version "4.4.2" apply false
 }
 
 include(":app")

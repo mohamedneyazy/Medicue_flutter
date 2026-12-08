@@ -35,6 +35,8 @@ Every screen shows real data. Nothing is hard-coded any more.
 | `lib/models/models.dart` | Dart classes for the backend's JSON. |
 | `lib/services/app_session.dart` | Signed-in user, login/register/logout, auto-login on start. |
 | `lib/pages/home_router.dart` | Patient → `PatientDashboard`, caregiver → `CaregiverDashboard`. |
+| `lib/services/push_notifications.dart` | Phone push: register the phone after login, remove it before logout, open the feed on tap. |
+| `lib/services/firebase_push_platform.dart` | Firebase Cloud Messaging and the Android `medicue_alerts` channel. Setup: `docs/PUSH_SETUP.md`. |
 
 ## Rules worth knowing
 
@@ -44,10 +46,12 @@ Every screen shows real data. Nothing is hard-coded any more.
 - **Times:** the backend stores UTC. The app shows `toLocal()` and sends reminder times as
   `"HH:MM"` in the patient's timezone, which is taken from the phone at sign-up.
 - **Errors:** the backend's `detail` text is written for users. The app shows it as is.
-- **Not available yet in the backend:** password reset, Google sign-in, push notifications.
-  Those buttons say so.
+- **Not wired up in the app yet:** password reset, Google sign-in. Those buttons say so.
+- **Push notifications** work once Firebase is set up (`docs/PUSH_SETUP.md`); until then the
+  app runs without them.
 
 ## Tests
 
 `flutter test` runs `test/api_client_test.dart`: login, token refresh (including a single shared
-refresh), session expiry, error mapping and request shapes.
+refresh), session expiry, error mapping and request shapes; and `test/push_notifications_test.dart`:
+phone registration, taps, logout and session expiry with a fake Firebase.

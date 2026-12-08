@@ -5,7 +5,8 @@ import '../services/app_session.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/ui_helpers.dart';
 
-/// The in-app alert feed (GET /notifications). Push notifications come in Term 2.
+/// The in-app alert feed (GET /notifications). The same alerts also arrive as
+/// phone pushes (services/push_notifications.dart); a tapped push opens this page.
 class NotificationsPage extends StatefulWidget {
   const NotificationsPage({super.key});
 
@@ -23,6 +24,13 @@ class _NotificationsPageState extends State<NotificationsPage> {
   void initState() {
     super.initState();
     load();
+    session.push?.received.addListener(load); // a push arrived: refresh
+  }
+
+  @override
+  void dispose() {
+    session.push?.received.removeListener(load);
+    super.dispose();
   }
 
   Future<void> load() async {
@@ -47,6 +55,25 @@ class _NotificationsPageState extends State<NotificationsPage> {
         error = e;
         loading = false;
       });
+    }
+  }
+
+  Future<void> sendTestPush() async {
+    try {
+      final result = await session.api.sendTestPush();
+      if (!mounted) return;
+      showInfo(
+        context,
+        result.phones == 0
+            ? 'This phone is not set up for notifications. Allow notifications for MediCue, '
+                'then log out and back in.'
+            : result.sent > 0
+                ? 'Test notification sent to ${result.sent} '
+                    '${result.sent == 1 ? 'phone' : 'phones'}.'
+                : 'The test notification could not be delivered. Try again later.',
+      );
+    } catch (e) {
+      if (mounted) showError(context, e);
     }
   }
 
@@ -97,6 +124,13 @@ class _NotificationsPageState extends State<NotificationsPage> {
         actions: [
           if (items.any((n) => !n.isRead))
             TextButton(onPressed: markAll, child: const Text('Mark all read')),
+          if (session.push?.isAvailable ?? false)
+            PopupMenuButton<void>(
+              tooltip: 'More',
+              itemBuilder: (_) => [
+                PopupMenuItem(onTap: sendTestPush, child: const Text('Send test notification')),
+              ],
+            ),
         ],
       ),
       body: loading

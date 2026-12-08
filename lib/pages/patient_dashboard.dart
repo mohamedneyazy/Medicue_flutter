@@ -36,6 +36,13 @@ class _PatientDashboardState extends State<PatientDashboard> {
   void initState() {
     super.initState();
     loadAll();
+    session.push?.received.addListener(loadAll); // a push arrived: refresh
+  }
+
+  @override
+  void dispose() {
+    session.push?.received.removeListener(loadAll);
+    super.dispose();
   }
 
   Future<void> loadAll() async {

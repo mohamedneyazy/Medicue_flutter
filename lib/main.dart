@@ -3,13 +3,20 @@ import 'package:flutter/material.dart';
 import 'models/models.dart';
 import 'pages/home_router.dart';
 import 'pages/login_page.dart';
+import 'pages/notifications_page.dart';
 import 'pages/splash_page.dart';
 import 'services/app_session.dart';
 import 'widgets/common_widgets.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   session = AppSession.live();
+  try {
+    // Before restoring the session, so a push that launched the app is not lost.
+    await session.push?.init().timeout(const Duration(seconds: 5));
+  } catch (_) {
+    // Firebase slow or broken: start without waiting (init finishes on its own).
+  }
   runApp(const DoseIQApp());
 }
 
@@ -20,7 +27,7 @@ class DoseIQApp extends StatefulWidget {
   State<DoseIQApp> createState() => _DoseIQAppState();
 }
 
-class _DoseIQAppState extends State<DoseIQApp> {
+class _DoseIQAppState extends State<DoseIQApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
@@ -31,6 +38,26 @@ class _DoseIQAppState extends State<DoseIQApp> {
         (_) => false,
       );
     };
+    // A tapped push: show the alert feed on top of the home screen (only one).
+    session.push?.onOpen = (_) {
+      final navigator = session.navigatorKey.currentState;
+      if (navigator == null) return;
+      navigator.popUntil((route) => route.isFirst);
+      navigator.push(MaterialPageRoute(builder: (_) => const NotificationsPage()));
+    };
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Re-register now and then, so the server keeps this phone while the app stays open for days.
+    if (state == AppLifecycleState.resumed) session.push?.onResumed();
   }
 
   @override
@@ -74,7 +101,9 @@ class _StartupGateState extends State<StartupGate> {
           );
         }
         final user = snapshot.data;
-        return user == null ? const SplashPage() : homeFor(user);
+        if (user == null) return const SplashPage();
+        openPendingPushAfterFrame();
+        return homeFor(user);
       },
     );
   }
