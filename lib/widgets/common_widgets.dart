@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import 'animated_medicue_logo.dart';
@@ -170,6 +172,19 @@ class FieldLabel extends StatelessWidget {
       ),
     );
   }
+}
+
+// PASSWORD VALIDATION (same rules as the backend: 8+ characters, at most 72 bytes)
+
+String? passwordValidator(String? value) {
+  if (value == null || value.length < 8) {
+    return 'Password must be at least 8 characters';
+  }
+  // bcrypt uses only the first 72 bytes; Arabic letters take 2 bytes each.
+  if (utf8.encode(value).length > 72) {
+    return 'Password is too long';
+  }
+  return null;
 }
 
 // EMAIL VALIDATION

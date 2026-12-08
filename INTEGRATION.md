@@ -46,7 +46,16 @@ Every screen shows real data. Nothing is hard-coded any more.
 - **Times:** the backend stores UTC. The app shows `toLocal()` and sends reminder times as
   `"HH:MM"` in the patient's timezone, which is taken from the phone at sign-up.
 - **Errors:** the backend's `detail` text is written for users. The app shows it as is.
-- **Not wired up in the app yet:** password reset, Google sign-in. Those buttons say so.
+- **Forgot password** (`lib/pages/password_pages.dart`): the email page calls
+  `POST /auth/forgot-password`, which always answers 202 (it never says whether the email has an
+  account) and emails a 6-digit code through Brevo. The reset page takes the code and the new
+  password (same rules as sign-up: 8+ characters, at most 72 bytes) and calls
+  `POST /auth/reset-password`. On success the backend logs the account out everywhere and the app
+  returns to login with the email filled in. A wrong or expired code (`INVALID_RESET_CODE`) is shown
+  under the form; `RATE_LIMITED` asks the user to wait. "Resend code" is disabled for 30 seconds
+  after each code (the backend sends at most 3 codes per account per hour).
+  Without `BREVO_API_KEY` in the backend's `.env` no email is sent: the code is in the API log.
+- **Not wired up in the app yet:** Google sign-in. That button says so.
 - **Push notifications** work once Firebase is set up (`docs/PUSH_SETUP.md`); until then the
   app runs without them.
 
@@ -54,4 +63,6 @@ Every screen shows real data. Nothing is hard-coded any more.
 
 `flutter test` runs `test/api_client_test.dart`: login, token refresh (including a single shared
 refresh), session expiry, error mapping and request shapes; and `test/push_notifications_test.dart`:
-phone registration, taps, logout and session expiry with a fake Firebase.
+phone registration, taps, logout and session expiry with a fake Firebase; and
+`test/password_reset_test.dart`: the forgot/reset API calls and the two pages (validation, wrong
+code, resend cooldown, rate limiting).

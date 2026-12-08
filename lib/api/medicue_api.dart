@@ -70,6 +70,28 @@ class MediCueApi {
     }
   }
 
+  /// Asks the backend to email a 6-digit reset code. The answer is the same
+  /// whether or not the email has an account, so this succeeds for any email.
+  /// Throws [ApiException] with code RATE_LIMITED when asked too often.
+  Future<void> forgotPassword(String email) async {
+    await client.post('/auth/forgot-password', body: {'email': email}, auth: false);
+  }
+
+  /// Sets a new password with the emailed code. The backend then logs the
+  /// account out everywhere. A wrong, expired or used code throws
+  /// [ApiException] with code INVALID_RESET_CODE.
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+  }) async {
+    await client.post(
+      '/auth/reset-password',
+      auth: false,
+      body: {'email': email, 'code': code, 'new_password': newPassword},
+    );
+  }
+
   // ---------------------------------------------------------------- user
 
   Future<AppUser> me() async => AppUser.fromJson(await client.get('/users/me') as Json);

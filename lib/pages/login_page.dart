@@ -206,14 +206,20 @@ class _LoginPageState extends State<LoginPage> {
                     ),
 
                     TextButton(
-                      onPressed: () {
-                        Navigator.push(
+                      onPressed: () async {
+                        // Pops with the email once the password was reset.
+                        final email = await Navigator.push<String>(
                           context,
                           MaterialPageRoute(
-                            builder: (context) =>
-                            const ForgotPasswordPage(),
+                            builder: (context) => ForgotPasswordPage(
+                              initialEmail: emailController.text.trim(),
+                            ),
                           ),
                         );
+                        if (email != null && mounted) {
+                          emailController.text = email;
+                          passwordController.clear();
+                        }
                       },
                       child: const Text(
                         'Forgot password?',
