@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show Color;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -60,7 +61,7 @@ class FirebasePushPlatform implements PushPlatform {
 
     await _local.initialize(
       settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('@drawable/ic_notification'),
         // Firebase asks for permission (requestPermission below), not this plugin.
         iOS: DarwinInitializationSettings(
           requestAlertPermission: false,
@@ -152,6 +153,7 @@ class FirebasePushPlatform implements PushPlatform {
           channelDescription: channel.description,
           importance: Importance.high,
           priority: Priority.high,
+          color: const Color(0xFF00B4C8), // MediCue teal tint for the icon
         ),
       ),
       payload: jsonEncode(message.data),
