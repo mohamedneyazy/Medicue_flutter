@@ -31,6 +31,33 @@ class MediCueApi {
     );
   }
 
+  /// Signs in with a Google ID token. For someone new the server answers
+  /// 400 GOOGLE_SIGNUP_REQUIRED; send the same token again with [role] and
+  /// [consent] to create the account.
+  Future<void> googleSignIn(
+    String idToken, {
+    int? role,
+    bool consent = false,
+    required String timezone,
+    bool remember = true,
+  }) async {
+    final data = await client.post(
+      '/auth/google',
+      auth: false,
+      body: {
+        'id_token': idToken,
+        if (role != null) 'role': role,
+        'consent': consent,
+        'timezone': timezone,
+      },
+    );
+    await client.setTokens(
+      data['access_token'] as String,
+      data['refresh_token'] as String,
+      persist: remember,
+    );
+  }
+
   /// Creates the account and logs straight in.
   Future<void> register({
     required String email,

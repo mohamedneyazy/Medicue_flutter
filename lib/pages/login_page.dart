@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../services/app_session.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/google_sign_in_button.dart';
 import '../widgets/ui_helpers.dart';
 import 'home_router.dart';
 import 'register_page.dart';
@@ -274,42 +275,7 @@ class _LoginPageState extends State<LoginPage> {
 
                 // Google Button
 
-                SizedBox(
-                  width: double.infinity,
-                  height: 53,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Google login will be available soon.',
-                          ),
-                        ),
-                      );
-                    },
-                    icon: const Icon(
-                      Icons.g_mobiledata,
-                      size: 30,
-                      color: AppColors.dark,
-                    ),
-                    label: const Text(
-                      'Continue with Google',
-                      style: TextStyle(
-                        color: AppColors.dark,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      side: const BorderSide(
-                        color: AppColors.border,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                  ),
-                ),
+                GoogleSignInButton(remember: rememberMe),
 
                 const SizedBox(height: 25),
 

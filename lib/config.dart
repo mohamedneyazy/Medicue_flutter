@@ -17,4 +17,12 @@ class AppConfig {
     }
     return 'http://127.0.0.1:8000/api/v1';
   }
+
+  /// The Web OAuth client ID of the Google Cloud project (medicue-dbcc1).
+  /// It is public, not a secret; the backend must list the same ID in
+  /// GOOGLE_CLIENT_IDS. Override with --dart-define=GOOGLE_WEB_CLIENT_ID=...
+  static const String googleWebClientId = String.fromEnvironment(
+    'GOOGLE_WEB_CLIENT_ID',
+    defaultValue: '935235117920-6obmo98nrrjb0l3vop1485dlkclqspuh.apps.googleusercontent.com',
+  );
 }
