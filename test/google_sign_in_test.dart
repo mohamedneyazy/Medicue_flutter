@@ -9,6 +9,7 @@ import 'package:mediguard/api/api_client.dart';
 import 'package:mediguard/api/medicue_api.dart';
 import 'package:mediguard/api/token_store.dart';
 import 'package:mediguard/models/models.dart';
+import 'package:mediguard/pages/password_pages.dart';
 import 'package:mediguard/services/app_session.dart';
 import 'package:mediguard/services/google_identity.dart';
 import 'package:mediguard/widgets/google_sign_in_button.dart';
@@ -27,6 +28,12 @@ const mismatch = {
   'detail': "This email's MediCue account is linked to a different Google account.",
   'code': 'GOOGLE_ACCOUNT_MISMATCH',
 };
+
+const needsPassword = {
+  'detail': 'An account already uses this email. Enter its password once to link Google to it.',
+  'code': 'GOOGLE_LINK_NEEDS_PASSWORD',
+};
+const badPassword = {'detail': 'Wrong password for this account.', 'code': 'BAD_CREDENTIALS'};
 
 Map<String, dynamic> userJson({int role = UserRole.patient}) => {
       'id': 'u1',
@@ -115,6 +122,13 @@ void main() {
       expect(await store.readRefreshToken(), 'refresh-1');
     });
 
+    test('linking sends the password of the existing account', () async {
+      final api = MediCueApi(clientWith((r) async => json(tokens)));
+      await api.googleSignIn('tok', password: 'my-password', timezone: 'UTC');
+      expect(jsonDecode(requests.single.body),
+          {'id_token': 'tok', 'consent': false, 'timezone': 'UTC', 'password': 'my-password'});
+    });
+
     test('a new account sends the role and consent', () async {
       final api = MediCueApi(clientWith((r) async => json(tokens)));
       await api.googleSignIn('tok', role: UserRole.caregiver, consent: true, timezone: 'UTC');
@@ -187,6 +201,80 @@ void main() {
       expect(googleBodies(), hasLength(1));
       expect(signedIn, isEmpty);
       expect(google.signedOut, 1, reason: 'next tap shows the account picker again');
+    });
+
+    group('an email that already has a password account', () {
+      ApiClient linkServer() => clientWith((r) async {
+            if (r.url.path.endsWith('/users/me')) return json(userJson());
+            final body = jsonDecode(r.body) as Map<String, dynamic>;
+            if (!body.containsKey('password')) return json(needsPassword, 409);
+            return body['password'] == 'right-password' ? json(tokens) : json(badPassword, 401);
+          });
+
+      testWidgets('asks for its password once and links', (tester) async {
+        session = AppSession(MediCueApi(linkServer()), google: google);
+        final signedIn = await pumpButton(tester);
+
+        await tester.tap(find.text('Continue with Google'));
+        await tester.pumpAndSettle();
+        expect(find.text('Link your Google account'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField), 'wrong-password');
+        await tester.tap(find.text('Link'));
+        await tester.pumpAndSettle();
+        expect(find.text('Wrong password. Try again, or reset it.'), findsOneWidget);
+        expect(signedIn, isEmpty);
+
+        await tester.enterText(find.byType(TextField), 'right-password');
+        await tester.tap(find.text('Link'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Link your Google account'), findsNothing);
+        expect(signedIn.single.email, 'rana@gmail.com');
+        expect(google.pickerOpened, 1, reason: 'the same Google token is sent again');
+        expect(googleBodies().last['password'], 'right-password');
+      });
+
+      testWidgets('an empty password is not sent', (tester) async {
+        session = AppSession(MediCueApi(linkServer()), google: google);
+        await pumpButton(tester);
+
+        await tester.tap(find.text('Continue with Google'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Link'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Enter your MediCue password.'), findsOneWidget);
+        expect(googleBodies(), hasLength(1));
+      });
+
+      testWidgets('cancelling links nothing', (tester) async {
+        session = AppSession(MediCueApi(linkServer()), google: google);
+        final signedIn = await pumpButton(tester);
+
+        await tester.tap(find.text('Continue with Google'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Link your Google account'), findsNothing);
+        expect(signedIn, isEmpty);
+        expect(google.signedOut, 1, reason: 'next tap shows the account picker again');
+      });
+
+      testWidgets('"Forgot password?" opens the reset page', (tester) async {
+        session = AppSession(MediCueApi(linkServer()), google: google);
+        await pumpButton(tester);
+
+        await tester.tap(find.text('Continue with Google'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Forgot password?'));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1)); // the logo animates forever: no pumpAndSettle
+
+        expect(find.text('Link your Google account'), findsNothing);
+        expect(find.byType(ForgotPasswordPage), findsOneWidget);
+      });
     });
 
     testWidgets('closing the Google picker does nothing', (tester) async {

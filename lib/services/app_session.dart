@@ -77,12 +77,14 @@ class AppSession extends ChangeNotifier {
     String idToken, {
     int? role,
     bool consent = false,
+    String? password,
     bool remember = true,
   }) async {
     await api.googleSignIn(
       idToken,
       role: role,
       consent: consent,
+      password: password,
       timezone: await deviceTimezone(),
       remember: remember,
     );

@@ -33,11 +33,14 @@ class MediCueApi {
 
   /// Signs in with a Google ID token. For someone new the server answers
   /// 400 GOOGLE_SIGNUP_REQUIRED; send the same token again with [role] and
-  /// [consent] to create the account.
+  /// [consent] to create the account. If a password account already uses the
+  /// email, the server answers 409 GOOGLE_LINK_NEEDS_PASSWORD; send the same
+  /// token again with that account's [password] to link the two.
   Future<void> googleSignIn(
     String idToken, {
     int? role,
     bool consent = false,
+    String? password,
     required String timezone,
     bool remember = true,
   }) async {
@@ -49,6 +52,7 @@ class MediCueApi {
         if (role != null) 'role': role,
         'consent': consent,
         'timezone': timezone,
+        if (password != null) 'password': password,
       },
     );
     await client.setTokens(

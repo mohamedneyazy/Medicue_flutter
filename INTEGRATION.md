@@ -55,7 +55,11 @@ Every screen shows real data. Nothing is hard-coded any more.
   under the form; `RATE_LIMITED` asks the user to wait. "Resend code" is disabled for 30 seconds
   after each code (the backend sends at most 3 codes per account per hour).
   Without `BREVO_API_KEY` in the backend's `.env` no email is sent: the code is in the API log.
-- **Not wired up in the app yet:** Google sign-in. That button says so.
+- **Continue with Google** (login and register pages) sends Google's ID token to `POST /auth/google`.
+  Someone new gets `GOOGLE_SIGNUP_REQUIRED`, and a sheet asks for their role and consent. If a
+  password account already uses the Google email, the server answers `GOOGLE_LINK_NEEDS_PASSWORD`;
+  a dialog asks for that password once, with a "Forgot password?" link. After linking, the button
+  signs them straight in. `BAD_CREDENTIALS` (wrong password) is shown in the dialog.
 - **Push notifications** work once Firebase is set up (`docs/PUSH_SETUP.md`); until then the
   app runs without them.
 

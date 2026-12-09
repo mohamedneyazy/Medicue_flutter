@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/api_client.dart';
 import '../models/models.dart';
 import '../pages/home_router.dart';
+import '../pages/password_pages.dart';
 import '../services/app_session.dart';
 import 'common_widgets.dart';
 import 'ui_helpers.dart';
@@ -11,7 +12,9 @@ import 'ui_helpers.dart';
 ///
 /// Opens Google's account picker and signs in with POST /auth/google. The
 /// first time, the server needs a role and consent, so a sheet asks for them
-/// and the same Google token is sent again.
+/// and the same Google token is sent again. If a MediCue account with a
+/// password already uses the Google email, a dialog asks for that password
+/// once, to link the two.
 class GoogleSignInButton extends StatefulWidget {
   /// Keep the user signed in after the app closes (the login page's
   /// "Remember me").
@@ -40,15 +43,30 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
       try {
         user = await session.loginWithGoogle(token, remember: widget.remember);
       } on ApiException catch (e) {
-        if (e.code != 'GOOGLE_SIGNUP_REQUIRED' || !mounted) rethrow;
-        setState(() => loading = false); // no spinner behind the sheet
-        final role = await showGoogleSignupSheet(context);
-        if (role == null || !mounted) {
-          await google.signOut(); // so the next tap offers the account picker again
-          return;
+        if (!mounted) rethrow;
+        if (e.code == 'GOOGLE_SIGNUP_REQUIRED') {
+          setState(() => loading = false); // no spinner behind the sheet
+          final role = await showGoogleSignupSheet(context);
+          if (role == null || !mounted) {
+            await google.signOut(); // so the next tap offers the account picker again
+            return;
+          }
+          setState(() => loading = true);
+          user = await session.loginWithGoogle(token, role: role, consent: true, remember: widget.remember);
+        } else if (e.code == 'GOOGLE_LINK_NEEDS_PASSWORD') {
+          setState(() => loading = false);
+          final linked = await showGoogleLinkDialog(
+            context,
+            (password) => session.loginWithGoogle(token, password: password, remember: widget.remember),
+          );
+          if (linked == null || !mounted) {
+            await google.signOut();
+            return;
+          }
+          user = linked;
+        } else {
+          rethrow;
         }
-        setState(() => loading = true);
-        user = await session.loginWithGoogle(token, role: role, consent: true, remember: widget.remember);
       }
       if (mounted) widget.onSignedIn(context, user);
     } catch (e) {
@@ -81,6 +99,121 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         ),
       ),
+    );
+  }
+}
+
+/// Asks for the password of the MediCue account that already uses the Google
+/// email, and links the two with [link]. Returns the signed-in user, or null
+/// if the user cancelled or went to reset their password.
+Future<AppUser?> showGoogleLinkDialog(BuildContext context, Future<AppUser> Function(String password) link) {
+  return showDialog<AppUser>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _GoogleLinkDialog(link: link),
+  );
+}
+
+class _GoogleLinkDialog extends StatefulWidget {
+  final Future<AppUser> Function(String password) link;
+
+  const _GoogleLinkDialog({required this.link});
+
+  @override
+  State<_GoogleLinkDialog> createState() => _GoogleLinkDialogState();
+}
+
+class _GoogleLinkDialogState extends State<_GoogleLinkDialog> {
+  final password = TextEditingController();
+  bool busy = false;
+  bool hidden = true;
+  String? error;
+
+  @override
+  void dispose() {
+    password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _link() async {
+    if (password.text.isEmpty) {
+      setState(() => error = 'Enter your MediCue password.');
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final user = await widget.link(password.text);
+      if (mounted) Navigator.of(context).pop(user);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        busy = false;
+        error = e.code == 'BAD_CREDENTIALS' ? 'Wrong password. Try again, or reset it.' : e.message;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = 'Something went wrong. Try again.';
+        });
+      }
+    }
+  }
+
+  void _forgot() {
+    final navigator = Navigator.of(context);
+    navigator.pop();
+    navigator.push(MaterialPageRoute(builder: (_) => const ForgotPasswordPage()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Link your Google account'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'You already have a MediCue account with this email. Enter its password once to link '
+            'Google to it. After that, Continue with Google signs you straight in.',
+            style: TextStyle(color: AppColors.textGrey, fontSize: 13),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: password,
+            obscureText: hidden,
+            autofocus: true,
+            enabled: !busy,
+            onSubmitted: (_) => _link(),
+            decoration: InputDecoration(
+              labelText: 'MediCue password',
+              errorText: error,
+              suffixIcon: IconButton(
+                tooltip: hidden ? 'Show password' : 'Hide password',
+                icon: Icon(hidden ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => hidden = !hidden),
+              ),
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(onPressed: busy ? null : _forgot, child: const Text('Forgot password?')),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: busy ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        FilledButton(
+          onPressed: busy ? null : _link,
+          child: busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Link'),
+        ),
+      ],
     );
   }
 }
