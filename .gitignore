@@ -74,3 +74,12 @@ ios/Flutter/flutter_export_environment.sh
 *.p12
 *.p8
 *.mobileprovision
+
+# Firebase settings for push notifications: each developer adds their own copy
+# (docs/PUSH_SETUP.md). They hold the project's Firebase API key.
+/android/app/google-services.json
+/ios/Runner/GoogleService-Info.plist
+/lib/firebase_options.dart
+
+# Kotlin compiler cache (Android builds)
+/android/.kotlin/

@@ -1,8 +1,17 @@
 
 import 'package:flutter/material.dart';
 
+import '../models/models.dart';
+import '../services/app_session.dart';
+import '../widgets/camera_widgets.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/ui_helpers.dart';
 import 'add_medicine_page.dart';
+import 'caregivers_page.dart';
+import 'devices_page.dart';
+import 'dose_photos_page.dart';
+import 'notifications_page.dart';
+import 'privacy_camera_page.dart';
 
 class PatientDashboard extends StatefulWidget {
   const PatientDashboard({super.key});
@@ -14,60 +23,123 @@ class PatientDashboard extends StatefulWidget {
 class _PatientDashboardState extends State<PatientDashboard> {
   int selectedIndex = 0;
 
-  final List<Map<String, dynamic>> medicines = [
-    {
-      'name': 'Vitamin D',
-      'details': '1 tablet • 1000 IU',
-      'time': '8:00 AM',
-      'status': 'Taken',
-      'icon': Icons.wb_sunny_outlined,
-    },
-    {
-      'name': 'Omega 3',
-      'details': '1 capsule • 1000 mg',
-      'time': '2:00 PM',
-      'status': 'Pending',
-      'icon': Icons.water_drop_outlined,
-    },
-    {
-      'name': 'Vitamin C',
-      'details': '1 tablet • 500 mg',
-      'time': '8:00 PM',
-      'status': 'Pending',
-      'icon': Icons.medication_outlined,
-    },
-    {
-      'name': 'Magnesium',
-      'details': '1 tablet • 250 mg',
-      'time': '10:00 PM',
-      'status': 'Pending',
-      'icon': Icons.local_pharmacy_outlined,
-    },
-  ];
+  // Data from the backend
+  List<Dose> todayDoses = [];
+  List<Medicine> medicines = [];
+  List<Schedule> schedules = [];
+  List<Dose> historyDoses = [];
+  Adherence? weekAdherence;
+  int unread = 0;
 
-  int get takenCount {
-    return medicines
-        .where((medicine) => medicine['status'] == 'Taken')
-        .length;
+  bool loading = true;
+  Object? loadError;
+  final Set<String> busyDoses = {};
+
+  @override
+  void initState() {
+    super.initState();
+    loadAll();
+    session.push?.received.addListener(loadAll); // a push arrived: refresh
   }
 
-  int get remainingCount => medicines.length - takenCount;
+  @override
+  void dispose() {
+    session.push?.received.removeListener(loadAll);
+    super.dispose();
+  }
 
-  void markAsTaken(int index) {
+  Future<void> loadAll() async {
     setState(() {
-      medicines[index]['status'] = 'Taken';
+      loading = todayDoses.isEmpty && medicines.isEmpty;
+      loadError = null;
     });
+    try {
+      final api = session.api;
+      final weekAgo = DateTime.now().subtract(const Duration(days: 6));
+      final results = await Future.wait([
+        api.dosesToday(),
+        api.medicines(),
+        api.schedules(),
+        api.doses(from: weekAgo),
+        api.adherence(from: weekAgo),
+        api.unreadCount(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        todayDoses = results[0] as List<Dose>;
+        medicines = results[1] as List<Medicine>;
+        schedules = results[2] as List<Schedule>;
+        historyDoses = (results[3] as List<Dose>)
+          ..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
+        weekAdherence = results[4] as Adherence;
+        unread = results[5] as int;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loadError = e;
+        loading = false;
+      });
+    }
+  }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Medication marked as taken!'),
-        backgroundColor: AppColors.primary,
-      ),
-    );
+  int get takenCount => todayDoses.where((d) => d.isDone).length;
+
+  int get remainingCount => todayDoses.where((d) => d.isPending).length;
+
+  /// Doses the bottle wasn't sure about (today and the last 7 days), newest first.
+  List<Dose> get dosesToConfirm {
+    final byId = <String, Dose>{
+      for (final d in [...historyDoses, ...todayDoses])
+        if (d.needsConfirmation) d.id: d,
+    };
+    return byId.values.toList()..sort((a, b) => b.scheduledAt.compareTo(a.scheduledAt));
+  }
+
+  Future<void> answerConfirmation(Dose dose, bool taken) async {
+    setState(() => busyDoses.add(dose.id));
+    try {
+      if (await sendDoseConfirmation(context, dose.id, taken: taken)) await loadAll();
+    } finally {
+      if (mounted) setState(() => busyDoses.remove(dose.id));
+    }
+  }
+
+  void openPhotos(Dose dose) => openPage(DosePhotosPage(dose: dose));
+
+  Future<void> markAsTaken(Dose dose) async {
+    setState(() => busyDoses.add(dose.id));
+    try {
+      final updated = await session.api.takeDose(dose.id);
+      if (!mounted) return;
+      showInfo(context, updated.status == DoseStatus.late
+          ? 'Marked as taken (late).'
+          : 'Medication marked as taken!');
+      await loadAll();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => busyDoses.remove(dose.id));
+    }
+  }
+
+  Future<void> skip(Dose dose) async {
+    setState(() => busyDoses.add(dose.id));
+    try {
+      await session.api.skipDose(dose.id);
+      if (!mounted) return;
+      showInfo(context, 'Dose skipped.');
+      await loadAll();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => busyDoses.remove(dose.id));
+    }
   }
 
   Future<void> openAddMedicinePage() async {
-    final newMedicine = await Navigator.push<Map<String, dynamic>>(
+    final added = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (context) => const AddMedicinePage(),
@@ -76,18 +148,41 @@ class _PatientDashboardState extends State<PatientDashboard> {
 
     if (!mounted) return;
 
-    if (newMedicine != null) {
-      setState(() {
-        medicines.add(newMedicine);
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Medicine added successfully!'),
-          backgroundColor: AppColors.primary,
-        ),
-      );
+    if (added == true) {
+      showInfo(context, 'Medicine added successfully!');
+      await loadAll();
     }
+  }
+
+  Future<void> stopMedicine(Medicine medicine) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Stop ${medicine.name}?'),
+        content: const Text(
+          'Reminders for this medicine stop and its bottle slot is emptied. '
+          'Your dose history is kept.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Stop')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await session.api.archiveMedicine(medicine.id);
+      if (!mounted) return;
+      showInfo(context, '${medicine.name} stopped.');
+      await loadAll();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> openPage(Widget page) async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+    if (mounted) await loadAll();
   }
 
   void changePage(int index) {
@@ -98,18 +193,27 @@ class _PatientDashboardState extends State<PatientDashboard> {
 
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      buildHomePage(),
-      buildMedicinesPage(),
-      buildHistoryPage(),
-      buildProfilePage(),
-    ];
+    final Widget body;
+    if (loading) {
+      body = const Center(child: CircularProgressIndicator(color: AppColors.primary));
+    } else if (loadError != null && todayDoses.isEmpty && medicines.isEmpty) {
+      body = ErrorRetry(error: loadError!, onRetry: loadAll);
+    } else {
+      body = RefreshIndicator(
+        onRefresh: loadAll,
+        color: AppColors.primary,
+        child: [
+          buildHomePage,
+          buildMedicinesPage,
+          buildHistoryPage,
+          buildProfilePage,
+        ][selectedIndex](),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
-        child: pages[selectedIndex],
-      ),
+      body: SafeArea(child: body),
       bottomNavigationBar: BottomNavigationBar(
         currentIndex: selectedIndex,
         onTap: changePage,
@@ -147,12 +251,18 @@ class _PatientDashboardState extends State<PatientDashboard> {
 
   // HOME PAGE
 
+  String get greeting {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Good morning';
+    if (hour < 18) return 'Good afternoon';
+    return 'Good evening';
+  }
+
   Widget buildHomePage() {
-    final nextIndex = medicines.indexWhere(
-          (medicine) => medicine['status'] == 'Pending',
-    );
+    final next = todayDoses.where((d) => d.isPending).firstOrNull;
 
     return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -161,9 +271,9 @@ class _PatientDashboardState extends State<PatientDashboard> {
 
           const SizedBox(height: 25),
 
-          const Text(
-            'Good morning, Mohamed 👋',
-            style: TextStyle(
+          Text(
+            '$greeting, ${session.user?.firstName ?? ''} 👋',
+            style: const TextStyle(
               fontSize: 23,
               fontWeight: FontWeight.bold,
               color: AppColors.dark,
@@ -186,14 +296,34 @@ class _PatientDashboardState extends State<PatientDashboard> {
 
           const SizedBox(height: 25),
 
+          if (dosesToConfirm.isNotEmpty) ...[
+            sectionTitle('Please Confirm'),
+            const SizedBox(height: 12),
+            ...dosesToConfirm.map(
+              (d) => ConfirmDoseCard(
+                dose: d,
+                busy: busyDoses.contains(d.id),
+                onAnswer: (taken) => answerConfirmation(d, taken),
+                onSeePhoto: () => openPhotos(d),
+              ),
+            ),
+            const SizedBox(height: 15),
+          ],
+
           sectionTitle('Next Medication'),
 
           const SizedBox(height: 12),
 
-          if (nextIndex == -1)
+          if (todayDoses.isEmpty)
+            buildEmptyCard(
+              medicines.isEmpty
+                  ? 'Add your first medicine to start getting reminders.'
+                  : 'No doses scheduled for today.',
+            )
+          else if (next == null)
             buildAllDoneCard()
           else
-            buildNextMedication(nextIndex),
+            buildNextMedication(next),
 
           const SizedBox(height: 25),
 
@@ -201,10 +331,10 @@ class _PatientDashboardState extends State<PatientDashboard> {
 
           const SizedBox(height: 12),
 
-          ...List.generate(
-            medicines.length,
-                (index) => buildMedicineItem(index),
-          ),
+          if (todayDoses.isEmpty)
+            buildEmptyCard('Nothing for today.')
+          else
+            ...todayDoses.map(buildDoseItem),
 
           const SizedBox(height: 25),
 
@@ -243,7 +373,7 @@ class _PatientDashboardState extends State<PatientDashboard> {
             ),
             const SizedBox(width: 10),
             const Text(
-              'DoseIQ',
+              'MediCue',
               style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.bold,
@@ -253,17 +383,15 @@ class _PatientDashboardState extends State<PatientDashboard> {
           ],
         ),
         IconButton(
-          onPressed: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Notifications will appear here.'),
-              ),
-            );
-          },
-          icon: const Icon(
-            Icons.notifications_none_rounded,
-            color: AppColors.dark,
-            size: 27,
+          onPressed: () => openPage(const NotificationsPage()),
+          icon: Badge(
+            isLabelVisible: unread > 0,
+            label: Text('$unread'),
+            child: const Icon(
+              Icons.notifications_none_rounded,
+              color: AppColors.dark,
+              size: 27,
+            ),
           ),
         ),
       ],
@@ -273,7 +401,7 @@ class _PatientDashboardState extends State<PatientDashboard> {
   // DAILY PROGRESS
 
   Widget buildProgressCard() {
-    final progress = medicines.isEmpty ? 0.0 : takenCount / medicines.length;
+    final progress = todayDoses.isEmpty ? 0.0 : takenCount / todayDoses.length;
 
     return Container(
       width: double.infinity,
@@ -315,7 +443,7 @@ class _PatientDashboardState extends State<PatientDashboard> {
                       child: CircularProgressIndicator(
                         value: progress,
                         strokeWidth: 8,
-                        backgroundColor: Colors.white.withOpacity(0.25),
+                        backgroundColor: Colors.white.withValues(alpha: 0.25),
                         valueColor:
                         const AlwaysStoppedAnimation<Color>(Colors.white),
                       ),
@@ -337,7 +465,7 @@ class _PatientDashboardState extends State<PatientDashboard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '$takenCount of ${medicines.length} doses',
+                      '$takenCount of ${todayDoses.length} doses',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 19,
@@ -348,7 +476,7 @@ class _PatientDashboardState extends State<PatientDashboard> {
                     Text(
                       '$remainingCount medications remaining',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.9),
+                        color: Colors.white.withValues(alpha: 0.9),
                         fontSize: 13,
                       ),
                     ),
@@ -364,8 +492,8 @@ class _PatientDashboardState extends State<PatientDashboard> {
 
   // NEXT MEDICATION
 
-  Widget buildNextMedication(int index) {
-    final medicine = medicines[index];
+  Widget buildNextMedication(Dose dose) {
+    final busy = busyDoses.contains(dose.id);
 
     return Container(
       padding: const EdgeInsets.all(18),
@@ -378,14 +506,14 @@ class _PatientDashboardState extends State<PatientDashboard> {
         children: [
           Row(
             children: [
-              medicineIcon(medicine['icon'] as IconData),
+              const IconTile(Icons.medication_outlined),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      medicine['name'] as String,
+                      dose.medicineName,
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.bold,
@@ -394,7 +522,7 @@ class _PatientDashboardState extends State<PatientDashboard> {
                     ),
                     const SizedBox(height: 5),
                     Text(
-                      medicine['details'] as String,
+                      'Bottle slot ${dose.slotNumber} • take by ${formatTime(dose.windowEnd)}',
                       style: const TextStyle(
                         fontSize: 13,
                         color: AppColors.textGrey,
@@ -410,7 +538,7 @@ class _PatientDashboardState extends State<PatientDashboard> {
               ),
               const SizedBox(width: 5),
               Text(
-                medicine['time'] as String,
+                formatTime(dose.scheduledAt),
                 style: const TextStyle(
                   color: AppColors.dark,
                   fontWeight: FontWeight.w600,
@@ -419,21 +547,41 @@ class _PatientDashboardState extends State<PatientDashboard> {
             ],
           ),
           const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: () => markAsTaken(index),
-              icon: const Icon(Icons.check_circle_outline),
-              label: const Text('Mark as Taken'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+          Row(
+            children: [
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: busy ? null : () => markAsTaken(dose),
+                  icon: busy
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Icon(Icons.check_circle_outline),
+                  label: const Text('Mark as Taken'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
                 ),
               ),
-            ),
+              const SizedBox(width: 10),
+              OutlinedButton(
+                onPressed: busy ? null : () => skip(dose),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 18),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text('Skip'),
+              ),
+            ],
           ),
         ],
       ),
@@ -471,30 +619,34 @@ class _PatientDashboardState extends State<PatientDashboard> {
     );
   }
 
-  // MEDICINE ITEM
-
-  Widget buildMedicineItem(int index) {
-    final medicine = medicines[index];
-    final isTaken = medicine['status'] == 'Taken';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
+  Widget buildEmptyCard(String text) {
+    return CardBox(
+      padding: const EdgeInsets.all(18),
       child: Row(
         children: [
-          medicineIcon(medicine['icon'] as IconData),
+          const Icon(Icons.info_outline, color: AppColors.textGrey),
+          const SizedBox(width: 12),
+          Expanded(child: Text(text, style: const TextStyle(color: AppColors.dark))),
+        ],
+      ),
+    );
+  }
+
+  // DOSE ITEM
+
+  Widget buildDoseItem(Dose dose, {bool showDay = false}) {
+    final canSeePhoto = (dose.isDone && dose.takenByBottle) || dose.needsConfirmation;
+    return CardBox(
+      child: Row(
+        children: [
+          const IconTile(Icons.medication_outlined),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  medicine['name'] as String,
+                  dose.medicineName,
                   style: const TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.bold,
@@ -503,54 +655,54 @@ class _PatientDashboardState extends State<PatientDashboard> {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  '${medicine['time']} • ${medicine['details']}',
+                  [
+                    showDay ? formatDayTime(dose.scheduledAt) : formatTime(dose.scheduledAt),
+                    'Slot ${dose.slotNumber}',
+                    if (dose.takenAt != null) 'taken ${formatTime(dose.takenAt!)}',
+                    // Older servers: no verified_by, only the source.
+                    if (dose.verifiedBy == null && dose.source == 'device') 'by bottle',
+                  ].join(' • '),
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textGrey,
                   ),
                 ),
+                if (DoseVerificationBadge.showsFor(dose) || canSeePhoto) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (DoseVerificationBadge.showsFor(dose)) DoseVerificationBadge(dose),
+                      if (canSeePhoto)
+                        InkWell(
+                          onTap: () => openPhotos(dose),
+                          borderRadius: BorderRadius.circular(8),
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.photo_outlined, size: 15, color: AppColors.primary),
+                                SizedBox(width: 3),
+                                Text('See photo',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w600)),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 6,
-            ),
-            decoration: BoxDecoration(
-              color: isTaken
-                  ? const Color(0xFFE5F7EF)
-                  : const Color(0xFFFFF4E5),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              medicine['status'] as String,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: isTaken
-                    ? const Color(0xFF239B68)
-                    : const Color(0xFFD58B25),
-              ),
-            ),
-          ),
+          StatusBadge(dose.status),
         ],
-      ),
-    );
-  }
-
-  Widget medicineIcon(IconData icon) {
-    return Container(
-      width: 48,
-      height: 48,
-      decoration: BoxDecoration(
-        color: AppColors.lightBlue,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Icon(
-        icon,
-        color: AppColors.primary,
-        size: 25,
       ),
     );
   }
@@ -579,18 +731,12 @@ class _PatientDashboardState extends State<PatientDashboard> {
         quickAccessItem(
           Icons.people_outline,
           'Caregivers',
-              () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Caregivers page will be added soon.'),
-              ),
-            );
-          },
+              () => openPage(const CaregiversPage()),
         ),
         quickAccessItem(
-          Icons.person_outline,
-          'My Profile',
-              () => changePage(3),
+          Icons.medication_liquid_outlined,
+          'My Bottle',
+              () => openPage(const DevicesPage()),
         ),
       ],
     );
@@ -648,8 +794,21 @@ class _PatientDashboardState extends State<PatientDashboard> {
 
   // MEDICINES PAGE
 
+  static const _dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+  String scheduleText(Medicine medicine) {
+    final active = schedules.where((s) => s.medicineId == medicine.id && s.isActive).toList();
+    if (active.isEmpty) return 'No reminders set';
+    return active.map((s) {
+      final times = s.times.join(', ');
+      if (s.daysOfWeek.length == 7) return 'Daily at $times';
+      return '${s.daysOfWeek.map((d) => _dayNames[d - 1]).join(', ')} at $times';
+    }).join(' • ');
+  }
+
   Widget buildMedicinesPage() {
     return SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -673,9 +832,51 @@ class _PatientDashboardState extends State<PatientDashboard> {
           ),
           const SizedBox(height: 25),
 
-          ...List.generate(
-            medicines.length,
-                (index) => buildMedicineItem(index),
+          if (medicines.isEmpty) buildEmptyCard('No medicines yet.'),
+
+          ...medicines.map(
+            (medicine) => CardBox(
+              child: Row(
+                children: [
+                  const IconTile(Icons.medication_outlined),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          medicine.name,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.dark,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          [
+                            '${medicine.pillsPerDose} per dose',
+                            if (medicine.notes != null) medicine.notes!,
+                          ].join(' • '),
+                          style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          scheduleText(medicine),
+                          style: const TextStyle(fontSize: 12, color: AppColors.primary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuButton<String>(
+                    onSelected: (_) => stopMedicine(medicine),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'stop', child: Text('Stop medicine')),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
 
           const SizedBox(height: 15),
@@ -704,113 +905,126 @@ class _PatientDashboardState extends State<PatientDashboard> {
   // HISTORY PAGE
 
   Widget buildHistoryPage() {
-    return Padding(
+    final a = weekAdherence;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 10),
-          const Text(
-            'Dose History',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: AppColors.dark,
-            ),
+      children: [
+        const SizedBox(height: 10),
+        const Text(
+          'Dose History',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: AppColors.dark,
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'Keep track of your medication activity.',
-            style: TextStyle(
-              color: AppColors.textGrey,
-              fontSize: 14,
-            ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Your last 7 days.',
+          style: TextStyle(
+            color: AppColors.textGrey,
+            fontSize: 14,
           ),
-          const SizedBox(height: 25),
-          Expanded(
-            child: medicines.isEmpty
-                ? const Center(child: Text('No medicines yet.'))
-                : ListView.builder(
-              itemCount: medicines.length,
-              itemBuilder: (context, index) {
-                return buildMedicineItem(index);
-              },
-            ),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 20),
+        if (a != null) AdherenceCard(adherence: a),
+        const SizedBox(height: 15),
+        if (historyDoses.isEmpty)
+          buildEmptyCard('No doses in the last 7 days.')
+        else
+          ...historyDoses.map((d) => buildDoseItem(d, showDay: true)),
+      ],
     );
   }
 
   // PROFILE PAGE
 
+  Future<void> editName() async {
+    final name = await promptText(
+      context,
+      title: 'Personal Information',
+      label: 'Full name',
+      initial: session.user?.fullName,
+      validator: (v) => (v == null || v.trim().isEmpty) ? 'Please enter your name' : null,
+    );
+    if (name == null) return;
+    try {
+      session.updateUser(await session.api.updateMe(fullName: name));
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Widget buildProfilePage() {
-    return Padding(
+    final user = session.user;
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 10),
-          const Text(
-            'My Profile',
-            style: TextStyle(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: AppColors.dark,
-            ),
+      children: [
+        const SizedBox(height: 10),
+        const Text(
+          'My Profile',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: AppColors.dark,
           ),
-          const SizedBox(height: 30),
-          Center(
-            child: Column(
-              children: [
-                Container(
-                  width: 95,
-                  height: 95,
-                  decoration: const BoxDecoration(
-                    color: AppColors.lightBlue,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.person,
-                    size: 55,
-                    color: AppColors.primary,
-                  ),
+        ),
+        const SizedBox(height: 30),
+        Center(
+          child: Column(
+            children: [
+              Container(
+                width: 95,
+                height: 95,
+                decoration: const BoxDecoration(
+                  color: AppColors.lightBlue,
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Mohamed Neyazy',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.dark,
-                  ),
+                child: const Icon(
+                  Icons.person,
+                  size: 55,
+                  color: AppColors.primary,
                 ),
-                const SizedBox(height: 5),
-                const Text(
-                  'Patient Account',
-                  style: TextStyle(
-                    color: AppColors.textGrey,
-                    fontSize: 14,
-                  ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                user?.fullName ?? '',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.dark,
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                'Patient Account • ${user?.email ?? ''}',
+                style: const TextStyle(
+                  color: AppColors.textGrey,
+                  fontSize: 14,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 35),
-          profileOption(Icons.person_outline, 'Personal Information'),
-          profileOption(Icons.people_outline, 'My Caregivers'),
-          profileOption(
-            Icons.notifications_outlined,
-            'Notification Settings',
-          ),
-          profileOption(Icons.settings_outlined, 'Settings'),
-          profileOption(Icons.logout, 'Log Out'),
-        ],
-      ),
+        ),
+        const SizedBox(height: 35),
+        profileOption(Icons.person_outline, 'Personal Information', editName),
+        profileOption(Icons.medication_liquid_outlined, 'My Bottle',
+            () => openPage(const DevicesPage())),
+        profileOption(Icons.people_outline, 'My Caregivers',
+            () => openPage(const CaregiversPage())),
+        profileOption(Icons.privacy_tip_outlined, 'Privacy & camera',
+            () => openPage(const PrivacyCameraPage())),
+        profileOption(Icons.notifications_outlined, 'Notifications',
+            () => openPage(const NotificationsPage())),
+        profileOption(Icons.logout, 'Log Out', () => session.logout()),
+      ],
     );
   }
 
-  Widget profileOption(IconData icon, String title) {
+  Widget profileOption(IconData icon, String title, VoidCallback onTap) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -836,13 +1050,57 @@ class _PatientDashboardState extends State<PatientDashboard> {
           size: 15,
           color: AppColors.textGrey,
         ),
-        onTap: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('$title page will be added soon.'),
-            ),
-          );
-        },
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
+/// Adherence summary: share of doses taken, plus the counts behind it.
+class AdherenceCard extends StatelessWidget {
+  final Adherence adherence;
+  final String title;
+  const AdherenceCard({super.key, required this.adherence, this.title = 'Adherence (7 days)'});
+
+  @override
+  Widget build(BuildContext context) {
+    final a = adherence;
+    Widget count(String label, int value, Color color) => Column(
+          children: [
+            Text('$value',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: color)),
+            const SizedBox(height: 2),
+            Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textGrey)),
+          ],
+        );
+    return CardBox(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(title,
+                  style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.dark)),
+              const Spacer(),
+              Text(
+                a.adherencePercent == null ? '—' : '${a.adherencePercent!.round()}%',
+                style: const TextStyle(
+                    fontSize: 22, fontWeight: FontWeight.bold, color: AppColors.primary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              count('Taken', a.taken, statusColors(DoseStatus.taken).$2),
+              count('Late', a.late, statusColors(DoseStatus.late).$2),
+              count('Missed', a.missed, statusColors(DoseStatus.missed).$2),
+              count('Skipped', a.skipped, statusColors(DoseStatus.skipped).$2),
+            ],
+          ),
+        ],
       ),
     );
   }
