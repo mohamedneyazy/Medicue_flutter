@@ -26,6 +26,10 @@ android {
     }
 
     kotlinOptions {
+        // Must match compileOptions above: Gradle refuses to build when Java and
+        // Kotlin target different versions. This is the toolchain the working
+        // builds used; a stray JvmTarget.JVM_17 block here broke the first build
+        // of the merged app.
         jvmTarget = JavaVersion.VERSION_11.toString()
     }
 
@@ -47,12 +51,6 @@ android {
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
         }
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
 }
 
