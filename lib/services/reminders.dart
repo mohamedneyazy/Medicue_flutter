@@ -254,6 +254,22 @@ class LocalPhoneReminders implements PhoneReminders {
   bool _ready = false;
   Future<void>? _running;
 
+  /// Counts the sessions this object has seen. [clear] raises it, so a sync that
+  /// started for the person who just signed out knows not to put their reminders
+  /// back on the phone. Dose reminders name the medicine, so one left behind
+  /// would show the next person what the last one takes.
+  int _session = 0;
+
+  /// The session a sync starting now belongs to.
+  @visibleForTesting
+  int get session => _session;
+
+  /// Whether the person a sync started for has signed out since.
+  @visibleForTesting
+  bool signedOutDuringSync(int session) => session != _session;
+
+  bool _signedOutDuringSync(int session) => signedOutDuringSync(session);
+
   static bool get supported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -291,6 +307,7 @@ class LocalPhoneReminders implements PhoneReminders {
   }
 
   Future<void> _sync(MediCueApi api, AppUser user) async {
+    final session = _session;
     try {
       await _init();
       if (!appPrefs.phoneReminders) {
@@ -321,10 +338,11 @@ class LocalPhoneReminders implements PhoneReminders {
         limit: defaultTargetPlatform == TargetPlatform.iOS ? 60 : 200,
       );
       await _cancelDoseReminders();
-      if (plan.isEmpty) return;
+      if (plan.isEmpty || _signedOutDuringSync(session)) return;
       await requestPermission();
       final exact = await _android?.canScheduleExactNotifications() ?? false;
       for (final r in plan) {
+        if (_signedOutDuringSync(session)) break;
         await _plugin.zonedSchedule(
           id: r.id,
           title: r.title,
@@ -338,6 +356,8 @@ class LocalPhoneReminders implements PhoneReminders {
                   : AndroidScheduleMode.inexactAllowWhileIdle,
         );
       }
+      // Signing out in the middle of the loop above: take back whatever was set.
+      if (_signedOutDuringSync(session)) await _cancelDoseReminders();
     } catch (e) {
       debugPrint('Phone reminders not scheduled: $e');
     }
@@ -386,6 +406,9 @@ class LocalPhoneReminders implements PhoneReminders {
 
   @override
   Future<void> clear() async {
+    // Before the first await, so a sync already running stops scheduling even if
+    // the caller does not wait for this.
+    _session++;
     try {
       await _init();
       await _plugin.cancelAll();

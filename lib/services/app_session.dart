@@ -169,8 +169,17 @@ class AppSession extends ChangeNotifier {
 
   /// Deletes the account on the server, then returns to the login screen.
   Future<void> deleteAccount() async {
+    // The same cleanup as logging out, and in the same order: stop pushes while
+    // the access token still works. Without it the phone keeps its saved token
+    // and its Google account, both belonging to an account that no longer exists.
+    try {
+      await push?.beforeLogout().timeout(const Duration(seconds: 8));
+    } catch (_) {}
     await api.deleteAccount();
     await reminders.clear();
+    try {
+      await google?.signOut().timeout(const Duration(seconds: 5));
+    } catch (_) {}
     _user = null;
     notifyListeners();
     onLoggedOut?.call();
@@ -178,7 +187,9 @@ class AppSession extends ChangeNotifier {
 
   void _expired() {
     if (_user == null) return;
-    reminders.clear();
+    // clear() stops a running sync before its first await, so not waiting here
+    // still keeps this person's dose reminders off the phone.
+    unawaited(reminders.clear());
     _user = null;
     unawaited(push?.onSessionExpired());
     notifyListeners();
