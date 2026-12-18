@@ -295,19 +295,22 @@ class LocalPhoneReminders implements PhoneReminders {
   @override
   Future<void> sync(MediCueApi api, AppUser user) {
     // One run at a time; a change during a run waits for it and runs again.
+    // The session is taken now, not when this run reaches the front of the
+    // queue: a run asked for while someone was signed in belongs to them, even
+    // if it only starts after they have signed out.
+    final session = _session;
     final previous = _running;
     final next = () async {
       try {
         await previous;
       } catch (_) {}
-      await _sync(api, user);
+      await _sync(api, user, session);
     }();
     _running = next;
     return next;
   }
 
-  Future<void> _sync(MediCueApi api, AppUser user) async {
-    final session = _session;
+  Future<void> _sync(MediCueApi api, AppUser user, int session) async {
     try {
       await _init();
       if (!appPrefs.phoneReminders) {
