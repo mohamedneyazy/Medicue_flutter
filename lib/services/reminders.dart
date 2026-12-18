@@ -13,12 +13,17 @@ import 'local_notifications.dart';
 class PlannedReminder {
   final int id;
   final DateTime at; // UTC
+
+  /// Goes in the payload, never on screen, so a dose taken in the app can find
+  /// its own notification even when the title names no medicine.
+  final String medicineId;
   final String medicineName;
   final int pillsPerDose;
   final int? slotNumber;
 
   const PlannedReminder({
     required this.id,
+    required this.medicineId,
     required this.at,
     required this.medicineName,
     required this.pillsPerDose,
@@ -104,6 +109,7 @@ List<PlannedReminder> planReminders({
           PlannedReminder(
             id: 0,
             at: at.toUtc(),
+            medicineId: medicine.id,
             medicineName: medicine.name,
             pillsPerDose: medicine.pillsPerDose,
             slotNumber: slotNumbers[schedule.slotId],
@@ -119,6 +125,7 @@ List<PlannedReminder> planReminders({
       PlannedReminder(
         id: PhoneReminders.firstDoseId + i,
         at: kept[i].at,
+        medicineId: kept[i].medicineId,
         medicineName: kept[i].medicineName,
         pillsPerDose: kept[i].pillsPerDose,
         slotNumber: kept[i].slotNumber,
@@ -364,7 +371,7 @@ class LocalPhoneReminders implements PhoneReminders {
           id: r.id,
           title: r.title,
           body: r.body,
-          payload: '${r.title}\n${r.body}',
+          payload: '${r.title}\n${r.body}\n${r.medicineId}',
           scheduledDate: tz.TZDateTime.from(r.at, tz.UTC),
           notificationDetails: _details(),
           androidScheduleMode:
@@ -384,12 +391,17 @@ class LocalPhoneReminders implements PhoneReminders {
   Future<void> doseRecorded(Dose dose) async {
     try {
       await _init();
-      final title = tr('Time for {medicine}', {'medicine': dose.medicineName});
+      // Match on the medicine id in the payload, not the words on screen: with
+      // "Show the medicine name" off every reminder reads the same, so matching
+      // the title left the notification up after the dose was taken.
+      bool isThisMedicine(String? payload) =>
+          payload != null && payload.split('\n').last == dose.medicineId;
+
       for (final shown in await _plugin.getActiveNotifications()) {
-        if (shown.id != null && shown.title == title) await _plugin.cancel(id: shown.id!);
+        if (shown.id != null && isThisMedicine(shown.payload)) await _plugin.cancel(id: shown.id!);
       }
       for (final pending in await _plugin.pendingNotificationRequests()) {
-        if (pending.id == PhoneReminders.snoozeId && pending.title == title) {
+        if (pending.id == PhoneReminders.snoozeId && isThisMedicine(pending.payload)) {
           await _plugin.cancel(id: pending.id);
         }
       }

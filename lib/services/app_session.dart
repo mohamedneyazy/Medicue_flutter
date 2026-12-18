@@ -77,8 +77,12 @@ class AppSession extends ChangeNotifier {
       // offline or server down: show the normal start screens
     }
     // Nobody is logged in on this phone (not remembered, expired, or a logout
-    // that couldn't reach the server): make sure it gets no one's pushes.
+    // that couldn't reach the server): make sure it gets no one's pushes, and
+    // no dose reminders either. A session that ended without a tap on Log out
+    // left the last person's reminders on the phone, naming their medicine on
+    // the lock screen for up to a week with nobody signed in.
     unawaited(push?.onNoSession());
+    unawaited(reminders.clear());
     return null;
   }
 

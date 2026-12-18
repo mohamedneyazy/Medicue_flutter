@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mediguard/api/api_client.dart';
 import 'package:mediguard/api/medicue_api.dart';
@@ -18,6 +17,7 @@ import 'package:mediguard/widgets/phone_settings.dart';
 
 PlannedReminder _reminder() => PlannedReminder(
   id: 1000,
+  medicineId: 'm1',
   at: DateTime.utc(2026, 12, 18, 17),
   medicineName: 'Concor',
   pillsPerDose: 1,

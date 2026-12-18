@@ -55,7 +55,12 @@ class GoogleSignInIdentity implements GoogleIdentity {
 
   @override
   Future<void> signOut() async {
-    if (_initialized == null) return; // never used Google in this run: nothing to forget
+    // Always, even if this run never opened the picker. Google keeps the chosen
+    // account on the phone, not in this object, so after the app restarts and
+    // signs back in from the saved token, _initialized is null while the
+    // account is still there. Skipping the sign-out then left the next person
+    // to open the app able to tap "Continue with Google" straight into the
+    // account of the one who just logged out.
     await _ready();
     await GoogleSignIn.instance.signOut();
   }
