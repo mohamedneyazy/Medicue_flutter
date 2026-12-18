@@ -11,6 +11,7 @@ import '../models/models.dart';
 import 'firebase_push_platform.dart';
 import 'google_identity.dart';
 import 'push_notifications.dart';
+import 'reminders.dart';
 
 /// App-wide state: the API, the signed-in user and phone push notifications.
 ///
@@ -30,17 +31,35 @@ class AppSession extends ChangeNotifier {
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   VoidCallback? onLoggedOut;
 
-  AppSession(this.api, {this.push, this.google}) {
+  /// Dose reminders on the phone. Tests get one that does nothing.
+  final PhoneReminders reminders;
+
+  AppSession(this.api, {this.push, this.google, this.reminders = const NoPhoneReminders()}) {
     api.client.onSessionExpired = _expired;
+    api.onSchedulesChanged = syncReminders;
+    api.onDoseRecorded = (dose) async {
+      await reminders.doseRecorded(dose);
+      syncReminders();
+    };
   }
 
   factory AppSession.live() {
-    final api = MediCueApi(ApiClient(baseUrl: AppConfig.apiBaseUrl, tokenStore: SecureTokenStore()));
+    final api = MediCueApi(
+      ApiClient(baseUrl: AppConfig.apiBaseUrl, tokenStore: SecureTokenStore()),
+    );
     return AppSession(
       api,
       push: PushNotifications(api, FirebasePushPlatform.forThisDevice()),
       google: GoogleSignInIdentity(AppConfig.googleWebClientId),
+      reminders: LocalPhoneReminders.supported ? LocalPhoneReminders() : const NoPhoneReminders(),
     );
+  }
+
+  /// Schedules the phone reminders again from the current schedules. Runs in
+  /// the background; failures only mean the reminders stay as they were.
+  void syncReminders() {
+    final user = _user;
+    if (user != null) reminders.sync(api, user);
   }
 
   AppUser? get user => _user;
@@ -130,6 +149,7 @@ class AppSession extends ChangeNotifier {
     } catch (_) {
       // Never block logging out (beforeLogout already logs its own problems).
     }
+    await reminders.clear();
     await api.logout();
     // So the next "Continue with Google" lets the user pick an account again.
     try {
@@ -144,10 +164,21 @@ class AppSession extends ChangeNotifier {
     notifyListeners();
     // Asks for the notification permission, so it must not hold up the home screen.
     unawaited(push?.onLoggedIn());
+    syncReminders();
+  }
+
+  /// Deletes the account on the server, then returns to the login screen.
+  Future<void> deleteAccount() async {
+    await api.deleteAccount();
+    await reminders.clear();
+    _user = null;
+    notifyListeners();
+    onLoggedOut?.call();
   }
 
   void _expired() {
     if (_user == null) return;
+    reminders.clear();
     _user = null;
     unawaited(push?.onSessionExpired());
     notifyListeners();

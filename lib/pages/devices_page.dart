@@ -5,7 +5,9 @@ import '../services/app_session.dart';
 import '../widgets/camera_widgets.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/ui_helpers.dart';
+import 'camera_test_page.dart';
 import 'privacy_camera_page.dart';
+import '../l10n/tr.dart';
 
 /// "My Bottle": pair a MediCue bottle, see its slots, refill or unpair, and
 /// switch its camera on or off.
@@ -56,50 +58,50 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 
   Future<void> pair() async {
-    final serial = TextEditingController(text: 'MC-');
+    final serial = TextEditingController(text: tr('MC-'));
     final code = TextEditingController();
     final name = TextEditingController();
     final formKey = GlobalKey<FormState>();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Pair your bottle'),
+        title: Text(tr('Pair your bottle')),
         content: Form(
           key: formKey,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text(
-                'Enter the serial number and the 6-digit code shown on the bottle.',
+              Text(
+                tr('Enter the serial number and the 6-digit code shown on the bottle.'),
                 style: TextStyle(fontSize: 13, color: AppColors.textGrey),
               ),
               TextFormField(
                 controller: serial,
-                decoration: const InputDecoration(labelText: 'Serial number'),
-                validator: (v) => (v == null || v.trim().length < 2) ? 'Enter the serial' : null,
+                decoration: InputDecoration(labelText: tr('Serial number')),
+                validator: (v) => (v == null || v.trim().length < 2) ? tr('Enter the serial') : null,
               ),
               TextFormField(
                 controller: code,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
-                decoration: const InputDecoration(labelText: 'Pairing code'),
+                decoration: InputDecoration(labelText: tr('Pairing code')),
                 validator: (v) =>
-                    RegExp(r'^[0-9]{6}$').hasMatch(v?.trim() ?? '') ? null : 'Enter the 6 digits',
+                    RegExp(r'^[0-9]{6}$').hasMatch(v?.trim() ?? '') ? null : tr('Enter the 6 digits'),
               ),
               TextFormField(
                 controller: name,
-                decoration: const InputDecoration(labelText: 'Name (optional)', hintText: "e.g. Dad's bottle"),
+                decoration: InputDecoration(labelText: tr('Name (optional)'), hintText: tr("e.g. Dad's bottle")),
               ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
           FilledButton(
             onPressed: () {
               if (formKey.currentState!.validate()) Navigator.pop(ctx, true);
             },
-            child: const Text('Pair'),
+            child: Text(tr('Pair')),
           ),
         ],
       ),
@@ -112,7 +114,7 @@ class _DevicesPageState extends State<DevicesPage> {
         name: name.text.trim(),
       );
       if (!mounted) return;
-      showInfo(context, '${device.name} paired.');
+      showInfo(context, tr('{name} paired.', {'name': device.name}));
       await load();
     } catch (e) {
       if (mounted) showError(context, e);
@@ -122,15 +124,15 @@ class _DevicesPageState extends State<DevicesPage> {
   Future<void> refill(Device device, Slot slot) async {
     final value = await promptText(
       context,
-      title: 'Refill slot ${slot.slotNumber}',
-      label: 'Pills now in the slot',
+      title: tr('Refill slot {slot}', {'slot': slot.slotNumber}),
+      label: tr('Pills now in the slot'),
       initial: '${slot.pillsRemaining}',
       keyboardType: TextInputType.number,
-      action: 'Refill',
+      action: tr('Refill'),
       intro: const RefillGuide(compact: true),
       validator: (v) {
         final n = int.tryParse(v?.trim() ?? '');
-        return (n == null || n < 0 || n > 1000) ? 'Enter a number from 0 to 1000' : null;
+        return (n == null || n < 0 || n > 1000) ? tr('Enter a number from 0 to 1000') : null;
       },
     );
     if (value == null) return;
@@ -198,7 +200,7 @@ class _DevicesPageState extends State<DevicesPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Camera',
+                    Text(tr('Camera'),
                         style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.dark)),
                     Text(
                       cameraStateLabel(state),
@@ -228,7 +230,7 @@ class _DevicesPageState extends State<DevicesPage> {
               padding: const EdgeInsets.only(left: 22),
               child: TextButton(
                 onPressed: openConsent,
-                child: const Text('Turn on photo consent'),
+                child: Text(tr('Turn on photo consent')),
               ),
             ),
         ],
@@ -240,13 +242,13 @@ class _DevicesPageState extends State<DevicesPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Unpair ${device.name}?'),
-        content: const Text(
-          'Its slots are emptied and their reminders stop. Your dose history is kept.',
+        title: Text(tr('Unpair {name}?', {'name': device.name})),
+        content: Text(
+          tr('Its slots are emptied and their reminders stop. Your dose history is kept.'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Unpair')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Unpair'))),
         ],
       ),
     );
@@ -280,8 +282,8 @@ class _DevicesPageState extends State<DevicesPage> {
                             fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.dark)),
                     const SizedBox(height: 3),
                     Text(
-                      '${device.serialNumber} • ${device.isOnline ? 'Online' : 'Offline'}'
-                      '${device.lastSeenAt != null ? ' • seen ${formatDayTime(device.lastSeenAt!)}' : ''}',
+                      '${device.serialNumber} • ${device.isOnline ? tr('Online') : tr('Offline')}'
+                      '${device.lastSeenAt != null ? ' • ${tr('seen {time}', {'time': formatDayTime(device.lastSeenAt!)})}' : ''}',
                       style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
                     ),
                   ],
@@ -290,12 +292,23 @@ class _DevicesPageState extends State<DevicesPage> {
               Icon(Icons.circle, size: 10, color: device.isOnline ? Colors.green : Colors.grey),
               PopupMenuButton<String>(
                 onSelected: (_) => unpair(device),
-                itemBuilder: (_) => const [PopupMenuItem(value: 'unpair', child: Text('Unpair'))],
+                itemBuilder: (_) => [PopupMenuItem(value: 'unpair', child: Text(tr('Unpair')))],
               ),
             ],
           ),
           const SizedBox(height: 12),
           buildCamera(device),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => CameraTestPage(device: device)),
+              ),
+              icon: const Icon(Icons.center_focus_strong_outlined, size: 18),
+              label: const Text('Camera test'),
+            ),
+          ),
           const Divider(height: 24),
           ...deviceSlots.map(
             (slot) => ListTile(
@@ -307,14 +320,14 @@ class _DevicesPageState extends State<DevicesPage> {
                 child: Text('${slot.slotNumber}',
                     style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold)),
               ),
-              title: Text(slot.medicineName ?? 'Empty',
+              title: Text(slot.medicineName ?? tr('Empty'),
                   style: TextStyle(
                       color: slot.isEmpty ? AppColors.textGrey : AppColors.dark,
                       fontWeight: FontWeight.w600)),
-              subtitle: slot.isEmpty ? null : Text('${slot.pillsRemaining} pills left'),
+              subtitle: slot.isEmpty ? null : Text(trCount(slot.pillsRemaining, '{n} pill left', '{n} pills left')),
               trailing: slot.isEmpty
                   ? null
-                  : TextButton(onPressed: () => refill(device, slot), child: const Text('Refill')),
+                  : TextButton(onPressed: () => refill(device, slot), child: Text(tr('Refill'))),
             ),
           ),
         ],
@@ -326,13 +339,13 @@ class _DevicesPageState extends State<DevicesPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(backgroundColor: AppColors.background, title: const Text('My Bottle')),
+      appBar: AppBar(backgroundColor: AppColors.background, title: Text(tr('My Bottle'))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: pair,
         backgroundColor: AppColors.primary,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_link),
-        label: const Text('Pair bottle'),
+        label: Text(tr('Pair bottle')),
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
@@ -344,11 +357,11 @@ class _DevicesPageState extends State<DevicesPage> {
                     padding: const EdgeInsets.fromLTRB(20, 10, 20, 90),
                     children: [
                       if (devices.isEmpty)
-                        const CardBox(
+                        CardBox(
                           padding: EdgeInsets.all(18),
                           child: Text(
-                            'No bottle paired yet. Tap "Pair bottle" and enter the serial '
-                            'number and code shown on your MediCue bottle.',
+                            tr('No bottle paired yet. Tap "Pair bottle" and enter the serial '
+                            'number and code shown on your MediCue bottle.'),
                             style: TextStyle(color: AppColors.dark),
                           ),
                         ),

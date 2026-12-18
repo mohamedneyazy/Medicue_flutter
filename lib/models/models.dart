@@ -2,8 +2,17 @@
 /// in the backend repo). Times arrive in UTC; call `.toLocal()` to display.
 library;
 
+import 'dart:ui' show Offset;
+
 DateTime? _date(Object? v) => v == null ? null : DateTime.parse(v as String);
 double? _double(Object? v) => (v as num?)?.toDouble();
+
+/// A calendar day ("YYYY-MM-DD") as a local midnight, not UTC.
+DateTime? _localDay(Object? v) {
+  if (v == null) return null;
+  final d = DateTime.parse(v as String);
+  return DateTime(d.year, d.month, d.day);
+}
 
 class UserRole {
   static const admin = 0;
@@ -55,6 +64,9 @@ class Medicine {
   final String? notes;
   final bool isActive;
 
+  /// When the medicine was stopped; null while it is active.
+  final DateTime? archivedAt;
+
   const Medicine({
     required this.id,
     required this.catalogId,
@@ -62,6 +74,7 @@ class Medicine {
     required this.pillsPerDose,
     required this.notes,
     required this.isActive,
+    this.archivedAt,
   });
 
   factory Medicine.fromJson(Map<String, dynamic> j) => Medicine(
@@ -71,6 +84,7 @@ class Medicine {
         pillsPerDose: j['pills_amount_taken'] as int,
         notes: j['notes'] as String?,
         isActive: j['is_active'] as bool,
+        archivedAt: _date(j['archived_at']),
       );
 }
 
@@ -94,6 +108,13 @@ class CatalogItem {
   });
 
   String get label => [name, if (strength != null) strength].join(' ');
+
+  /// The MediCue bottle only holds pills (tablets and capsules on blister
+  /// strips). Items with no form are kept, since most catalog rows are pills.
+  bool get isPill {
+    final f = form?.toLowerCase();
+    return f == null || f.contains('tablet') || f.contains('capsule');
+  }
 
   factory CatalogItem.fromJson(Map<String, dynamic> j) => CatalogItem(
         id: j['id'] as int,
@@ -199,6 +220,13 @@ class Adherence {
   final double? adherencePercent;
   final double? onTimePercent;
 
+  /// First and last local day of the range (the patient's timezone).
+  final DateTime? startDay;
+  final DateTime? endDay;
+
+  /// The same counts per medicine (empty from older servers).
+  final List<MedicineAdherence> byMedicine;
+
   const Adherence({
     required this.taken,
     required this.late,
@@ -208,6 +236,9 @@ class Adherence {
     required this.total,
     required this.adherencePercent,
     required this.onTimePercent,
+    this.startDay,
+    this.endDay,
+    this.byMedicine = const [],
   });
 
   factory Adherence.fromJson(Map<String, dynamic> j) => Adherence(
@@ -219,6 +250,52 @@ class Adherence {
         total: j['total'] as int,
         adherencePercent: (j['adherence_percent'] as num?)?.toDouble(),
         onTimePercent: (j['on_time_percent'] as num?)?.toDouble(),
+        startDay: _localDay(j['start_day']),
+        endDay: _localDay(j['end_day']),
+        byMedicine: ((j['by_medicine'] as List?) ?? const [])
+            .cast<Map<String, dynamic>>()
+            .map(MedicineAdherence.fromJson)
+            .toList(),
+      );
+}
+
+/// Adherence for one medicine (AdherenceOut.by_medicine).
+class MedicineAdherence {
+  final String medicineId;
+  final String medicineName;
+  final int taken;
+  final int late;
+  final int missed;
+  final int skipped;
+  final int pending;
+  final int total;
+  final double? adherencePercent;
+  final double? onTimePercent;
+
+  const MedicineAdherence({
+    required this.medicineId,
+    required this.medicineName,
+    required this.taken,
+    required this.late,
+    required this.missed,
+    required this.skipped,
+    required this.pending,
+    required this.total,
+    required this.adherencePercent,
+    required this.onTimePercent,
+  });
+
+  factory MedicineAdherence.fromJson(Map<String, dynamic> j) => MedicineAdherence(
+        medicineId: j['medicine_id'] as String,
+        medicineName: j['medicine_name'] as String,
+        taken: j['taken'] as int? ?? 0,
+        late: j['late'] as int? ?? 0,
+        missed: j['missed'] as int? ?? 0,
+        skipped: j['skipped'] as int? ?? 0,
+        pending: j['pending'] as int? ?? 0,
+        total: j['total'] as int? ?? 0,
+        adherencePercent: _double(j['adherence_percent']),
+        onTimePercent: _double(j['on_time_percent']),
       );
 }
 
@@ -293,6 +370,15 @@ class Schedule {
   final List<int> daysOfWeek;
   final bool isActive;
 
+  /// First local day of the course.
+  final DateTime? startDate;
+
+  /// Last local day of the course, inclusive; null = ongoing.
+  final DateTime? endDate;
+
+  /// 1 = every day, 2 = every other day, ... (counted from [startDate]).
+  final int everyNDays;
+
   const Schedule({
     required this.id,
     required this.medicineId,
@@ -300,7 +386,18 @@ class Schedule {
     required this.times,
     required this.daysOfWeek,
     required this.isActive,
+    this.startDate,
+    this.endDate,
+    this.everyNDays = 1,
   });
+
+  /// The course ended (its last day is before today).
+  bool get hasEnded {
+    final end = endDate;
+    if (end == null) return false;
+    final now = DateTime.now();
+    return end.isBefore(DateTime(now.year, now.month, now.day));
+  }
 
   factory Schedule.fromJson(Map<String, dynamic> j) => Schedule(
         id: j['id'] as String,
@@ -309,6 +406,9 @@ class Schedule {
         times: (j['times'] as List).cast<String>(),
         daysOfWeek: (j['days_of_week'] as List).cast<int>(),
         isActive: j['is_active'] as bool,
+        startDate: _localDay(j['start_date']),
+        endDate: _localDay(j['end_date']),
+        everyNDays: j['every_n_days'] as int? ?? 1,
       );
 }
 
@@ -343,12 +443,24 @@ class CareLink {
   final bool notifyOnMissed;
   final Person person;
 
-  const CareLink({required this.id, required this.notifyOnMissed, required this.person});
+  /// 'pending' until the caregiver accepts the invite, then 'accepted'.
+  /// Servers from before invites send no status: their links are accepted.
+  final String status;
+
+  const CareLink({
+    required this.id,
+    required this.notifyOnMissed,
+    required this.person,
+    this.status = 'accepted',
+  });
+
+  bool get isPending => status == 'pending';
 
   factory CareLink.fromJson(Map<String, dynamic> j, String personKey) => CareLink(
         id: j['id'] as String,
         notifyOnMissed: j['notify_on_missed'] as bool,
         person: Person.fromJson(j[personKey] as Map<String, dynamic>),
+        status: j['status'] as String? ?? 'accepted',
       );
 }
 
@@ -363,6 +475,8 @@ class NotificationType {
   static const wrongSlot = 'wrong_slot';
   static const stripUnreadable = 'strip_unreadable';
   static const possibleDoubleDose = 'possible_double_dose';
+  static const caregiverInvite = 'caregiver_invite';
+  static const caregiverAccepted = 'caregiver_accepted';
 }
 
 class AppNotification {
@@ -378,6 +492,9 @@ class AppNotification {
   /// The sentence to show, written by the server. Null from an older server.
   final String? message;
 
+  /// Extra facts by type. wrong_slot: due_medicine_name, due_slot_number.
+  final Map<String, dynamic> details;
+
   const AppNotification({
     required this.id,
     required this.type,
@@ -388,9 +505,30 @@ class AppNotification {
     required this.scheduledAt,
     required this.patientId,
     this.message,
+    this.details = const {},
   });
 
   bool get isRead => readAt != null;
+
+  /// caregiver_invite: the patient who sent it. caregiver_accepted: the
+  /// caregiver who accepted.
+  String? get personName =>
+      details['patient_name'] as String? ?? details['caregiver_name'] as String?;
+
+  /// caregiver_invite / caregiver_accepted: the link id (`<type>:<link_id>`).
+  String? get linkId {
+    if (type != NotificationType.caregiverInvite && type != NotificationType.caregiverAccepted) {
+      return null;
+    }
+    final parts = id.split(':');
+    return parts.length >= 2 && parts[1].isNotEmpty ? parts[1] : null;
+  }
+
+  /// wrong_slot: the medicine that was due instead, if any.
+  String? get dueMedicineName => details['due_medicine_name'] as String?;
+
+  /// wrong_slot: the slot that was due instead, if any.
+  int? get dueSlotNumber => (details['due_slot_number'] as num?)?.toInt();
 
   /// The dose this notification is about. The id is `<type>:<dose_id>[:...]` for
   /// dose_missed, caregiver_missed, dose_unconfirmed and possible_double_dose.
@@ -416,6 +554,49 @@ class AppNotification {
         scheduledAt: _date(j['scheduled_at']),
         patientId: j['patient_id'] as String?,
         message: j['message'] as String?,
+        details: (j['details'] as Map?)?.cast<String, dynamic>() ?? const {},
+      );
+}
+
+/// Bottle and reminder settings (GET/PUT /users/me/settings).
+class UserSettings {
+  /// Minutes between snoozed reminders (1-60).
+  final int snoozeMin;
+
+  /// Minutes after the dose time before it counts as missed (30-240).
+  final int missedAfterMin;
+
+  /// Warn when a slot has this many pills or fewer (0-100).
+  final int lowSupplyPills;
+  final bool buzzer;
+
+  /// Lower-case colour name for the bottle's LED, e.g. "blue".
+  final String ledColor;
+
+  /// "HH:MM[:SS]" in the patient's timezone, or null when off.
+  final String? quietHoursStart;
+  final String? quietHoursEnd;
+
+  const UserSettings({
+    required this.snoozeMin,
+    required this.missedAfterMin,
+    required this.lowSupplyPills,
+    required this.buzzer,
+    required this.ledColor,
+    this.quietHoursStart,
+    this.quietHoursEnd,
+  });
+
+  bool get hasQuietHours => quietHoursStart != null && quietHoursEnd != null;
+
+  factory UserSettings.fromJson(Map<String, dynamic> j) => UserSettings(
+        snoozeMin: j['snooze_min'] as int,
+        missedAfterMin: j['missed_after_min'] as int,
+        lowSupplyPills: j['low_supply_pills'] as int,
+        buzzer: j['buzzer'] as bool,
+        ledColor: j['led_color'] as String,
+        quietHoursStart: j['quiet_hours_start'] as String?,
+        quietHoursEnd: j['quiet_hours_end'] as String?,
       );
 }
 
@@ -508,5 +689,112 @@ class PushTestResult {
         sent: j['sent'] as int,
         removed: j['removed'] as int,
         failed: j['failed'] as int,
+      );
+}
+
+/// 4 corners as fractions (0..1) of the photo's width and height.
+List<Offset> _outline(Object? v) => [
+      for (final p in (v as List).cast<List>())
+        Offset((p[0] as num).toDouble(), (p[1] as num).toDouble()),
+    ];
+
+/// A pocket of the strip that the camera found: with a pill ([full]) or empty.
+class CameraTestPill {
+  final bool full;
+  final List<Offset> outline;
+
+  const CameraTestPill({required this.full, required this.outline});
+
+  factory CameraTestPill.fromJson(Map<String, dynamic> j) =>
+      CameraTestPill(full: j['full'] as bool, outline: _outline(j['outline']));
+}
+
+/// One slot in the camera test: what was counted and where it is in the photo.
+class CameraTestSlot {
+  final PhotoReading reading;
+  final String? medicineName;
+
+  /// The confidence is high enough for the camera to decide a dose.
+  final bool sure;
+  final List<Offset> outline;
+  final List<CameraTestPill> pills;
+
+  const CameraTestSlot({
+    required this.reading,
+    required this.medicineName,
+    required this.sure,
+    required this.outline,
+    required this.pills,
+  });
+
+  factory CameraTestSlot.fromJson(Map<String, dynamic> j) => CameraTestSlot(
+        reading: PhotoReading.fromJson(j),
+        medicineName: j['medicine_name'] as String?,
+        sure: j['sure'] as bool,
+        outline: _outline(j['outline']),
+        pills: (j['pills'] as List)
+            .cast<Map<String, dynamic>>()
+            .map(CameraTestPill.fromJson)
+            .toList(),
+      );
+}
+
+class CameraTestPhoto {
+  final String snapshotId;
+  final DateTime capturedAt;
+  final String url;
+  final int width;
+  final int height;
+
+  /// False when the corner markers were not found: the slots are only a guess.
+  final bool aligned;
+  final int markersFound;
+  final int markersTotal;
+  final String modelVersion;
+  final List<CameraTestSlot> slots;
+
+  const CameraTestPhoto({
+    required this.snapshotId,
+    required this.capturedAt,
+    required this.url,
+    required this.width,
+    required this.height,
+    required this.aligned,
+    required this.markersFound,
+    required this.markersTotal,
+    required this.modelVersion,
+    required this.slots,
+  });
+
+  factory CameraTestPhoto.fromJson(Map<String, dynamic> j) => CameraTestPhoto(
+        snapshotId: j['snapshot_id'] as String,
+        capturedAt: _date(j['captured_at'])!,
+        url: j['url'] as String,
+        width: j['width'] as int,
+        height: j['height'] as int,
+        aligned: j['aligned'] as bool,
+        markersFound: j['markers_found'] as int,
+        markersTotal: j['markers_total'] as int,
+        modelVersion: j['model_version'] as String,
+        slots: (j['slots'] as List)
+            .cast<Map<String, dynamic>>()
+            .map(CameraTestSlot.fromJson)
+            .toList(),
+      );
+}
+
+/// GET /devices/{id}/camera-test: the bottle's newest photo, for trying out the camera.
+class CameraTest {
+  /// Why the bottle can't send photos now; null when it can.
+  final String? problem;
+  final CameraTestPhoto? photo;
+
+  const CameraTest({required this.problem, required this.photo});
+
+  factory CameraTest.fromJson(Map<String, dynamic> j) => CameraTest(
+        problem: j['problem'] as String?,
+        photo: j['photo'] == null
+            ? null
+            : CameraTestPhoto.fromJson(j['photo'] as Map<String, dynamic>),
       );
 }

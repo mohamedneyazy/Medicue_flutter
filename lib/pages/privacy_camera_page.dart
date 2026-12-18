@@ -4,6 +4,7 @@ import '../services/app_session.dart';
 import '../widgets/camera_widgets.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/ui_helpers.dart';
+import '../l10n/tr.dart';
 
 /// "Privacy & camera": the patient's photo consent (PATCH /users/me
 /// {"photo_consent": ...}). Withdrawing it deletes every stored photo.
@@ -24,17 +25,17 @@ class _PrivacyCameraPageState extends State<PrivacyCameraPage> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Turn off the camera?'),
-          content: const Text(
-            'Your bottle will stop taking photos and all your stored photos will be deleted. '
-            'Doses are then recorded when the drawer opens, without a pill count.',
+          title: Text(tr('Turn off the camera?')),
+          content: Text(
+            tr('Your bottle will stop taking photos and all your stored photos will be deleted. '
+            'Doses are then recorded when the drawer opens, without a pill count.'),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
             FilledButton(
               style: FilledButton.styleFrom(backgroundColor: CameraColors.danger.$2),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Turn off and delete'),
+              child: Text(tr('Turn off and delete')),
             ),
           ],
         ),
@@ -45,7 +46,7 @@ class _PrivacyCameraPageState extends State<PrivacyCameraPage> {
     try {
       session.updateUser(await session.api.setPhotoConsent(value));
       if (!mounted) return;
-      showInfo(context, value ? 'Camera allowed.' : 'Camera off. Your photos were deleted.');
+      showInfo(context, value ? tr('Camera allowed.') : tr('Camera off. Your photos were deleted.'));
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -61,7 +62,7 @@ class _PrivacyCameraPageState extends State<PrivacyCameraPage> {
             Icon(icon, size: 20, color: AppColors.primary),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(text, style: const TextStyle(color: AppColors.dark, fontSize: 14, height: 1.3)),
+              child: Text(tr(text), style: const TextStyle(color: AppColors.dark, fontSize: 14, height: 1.3)),
             ),
           ],
         ),
@@ -72,7 +73,7 @@ class _PrivacyCameraPageState extends State<PrivacyCameraPage> {
     final since = session.user?.photoConsentAt;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(backgroundColor: AppColors.background, title: const Text('Privacy & camera')),
+      appBar: AppBar(backgroundColor: AppColors.background, title: Text(tr('Privacy & camera'))),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -84,16 +85,18 @@ class _PrivacyCameraPageState extends State<PrivacyCameraPage> {
               onChanged: saving ? null : setConsent,
               activeThumbColor: AppColors.primary,
               secondary: const Icon(Icons.photo_camera_outlined, color: AppColors.primary),
-              title: const Text(
-                'Allow the bottle\'s camera',
+              title: Text(
+                tr('Allow the bottle\'s camera'),
                 style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.dark),
               ),
               subtitle: Text(
                 saving
-                    ? 'Saving…'
+                    ? tr('Saving…')
                     : consent
-                        ? 'On${since != null ? ' since ${formatDayTime(since)}' : ''}'
-                        : 'Off: no photos are taken',
+                        ? (since != null
+                            ? tr('On since {time}', {'time': formatDayTime(since)})
+                            : tr('On'))
+                        : tr('Off: no photos are taken'),
                 style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
               ),
             ),
@@ -104,8 +107,8 @@ class _PrivacyCameraPageState extends State<PrivacyCameraPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'What the camera does',
+                Text(
+                  tr('What the camera does'),
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.dark),
                 ),
                 const SizedBox(height: 14),
@@ -123,8 +126,8 @@ class _PrivacyCameraPageState extends State<PrivacyCameraPage> {
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'You can also switch the camera off for one bottle on the My Bottle page.',
+          Text(
+            tr('You can also switch the camera off for one bottle on the My Bottle page.'),
             style: TextStyle(fontSize: 12, color: AppColors.textGrey),
           ),
         ],

@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../widgets/animated_medicue_logo.dart';
 import '../widgets/common_widgets.dart';
+import 'login_page.dart';
 import 'register_page.dart';
+import '../l10n/tr.dart';
+import '../widgets/phone_settings.dart';
 
 class SplashPage extends StatefulWidget {
   const SplashPage({super.key, this.showActions = true});
@@ -17,10 +20,8 @@ class SplashPage extends StatefulWidget {
   State<SplashPage> createState() => _SplashPageState();
 }
 
-class _SplashPageState extends State<SplashPage>
-    with TickerProviderStateMixin {
-  final GlobalKey<AnimatedMediCueLogoState> _logoKey =
-      GlobalKey<AnimatedMediCueLogoState>();
+class _SplashPageState extends State<SplashPage> with TickerProviderStateMixin {
+  final GlobalKey<AnimatedMediCueLogoState> _logoKey = GlobalKey<AnimatedMediCueLogoState>();
 
   late final AnimationController _masterController;
   late final AnimationController _ambientController;
@@ -46,10 +47,29 @@ class _SplashPageState extends State<SplashPage>
         transitionDuration: const Duration(milliseconds: 500),
         pageBuilder: (_, animation, __) => const RegisterPage(),
         transitionsBuilder: (_, animation, __, child) {
-          final curved = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
+          final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.04),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
           );
+        },
+      ),
+    );
+  }
+
+  void _openLogin() {
+    Navigator.of(context).push(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 500),
+        pageBuilder: (_, animation, __) => const LoginPage(),
+        transitionsBuilder: (_, animation, __, child) {
+          final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
           return FadeTransition(
             opacity: curved,
             child: SlideTransition(
@@ -72,8 +92,7 @@ class _SplashPageState extends State<SplashPage>
     super.dispose();
   }
 
-  double _interval(double t, double begin, double end,
-      [Curve curve = Curves.linear]) {
+  double _interval(double t, double begin, double end, [Curve curve = Curves.linear]) {
     if (t <= begin) return 0.0;
     if (t >= end) return 1.0;
     return curve.transform((t - begin) / (end - begin));
@@ -100,11 +119,7 @@ class _SplashPageState extends State<SplashPage>
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFFF5FCFF),
-                  Color(0xFFE3F6FC),
-                  Color(0xFFD2EFFA),
-                ],
+                colors: [Color(0xFFF5FCFF), Color(0xFFE3F6FC), Color(0xFFD2EFFA)],
               ),
             ),
             child: Stack(
@@ -123,12 +138,14 @@ class _SplashPageState extends State<SplashPage>
                 // 2. Main Foreground Content
                 SafeArea(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 28,
-                      vertical: 24,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
                     child: Column(
                       children: [
+                        // Older users can switch to Arabic before signing up.
+                        const Align(
+                          alignment: AlignmentDirectional.topEnd,
+                          child: LanguageToggle(),
+                        ),
                         const Spacer(flex: 2),
 
                         // 3. Centerpiece Animated Logo + Rotating Dashed Circle
@@ -158,10 +175,7 @@ class _SplashPageState extends State<SplashPage>
                                       horizontal: 8,
                                       vertical: 20,
                                     ),
-                                    child: AnimatedMediCueLogo(
-                                      key: _logoKey,
-                                      height: 125,
-                                    ),
+                                    child: AnimatedMediCueLogo(key: _logoKey, height: 125),
                                   ),
                                 ),
                               ),
@@ -180,7 +194,7 @@ class _SplashPageState extends State<SplashPage>
                               children: [
                                 RichText(
                                   textAlign: TextAlign.center,
-                                  text: const TextSpan(
+                                  text: TextSpan(
                                     style: TextStyle(
                                       fontSize: 23,
                                       fontWeight: FontWeight.w800,
@@ -188,21 +202,19 @@ class _SplashPageState extends State<SplashPage>
                                       letterSpacing: -0.3,
                                     ),
                                     children: [
-                                      TextSpan(text: 'Never Miss a Dose. '),
+                                      TextSpan(text: tr('Never Miss a Dose. ')),
                                       TextSpan(
-                                        text: 'Right on Cue.',
-                                        style: TextStyle(
-                                          color: Color(0xFF00A6B8),
-                                        ),
+                                        text: tr('Right on Cue.'),
+                                        style: TextStyle(color: Color(0xFF00A6B8)),
                                       ),
                                     ],
                                   ),
                                 ),
                                 const SizedBox(height: 12),
-                                const Padding(
+                                Padding(
                                   padding: EdgeInsets.symmetric(horizontal: 10),
                                   child: Text(
-                                    'Your cheerful pocket pharmacist & timely health reminder',
+                                    tr('Your friendly medication reminder, right on time'),
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: AppColors.dark,
@@ -230,14 +242,45 @@ class _SplashPageState extends State<SplashPage>
                             child: Transform.translate(
                               offset: Offset(0, (1.0 - btnEnter) * 20),
                               child: PrimaryButton(
-                                text: 'Get Started',
+                                text: tr('Get Started'),
                                 onPressed: _openGetStarted,
                               ),
                             ),
                           ),
                         ),
 
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 6),
+
+                        // 6. Returning users go straight to login (hidden with Get Started)
+                        Visibility(
+                          visible: widget.showActions,
+                          maintainSize: true,
+                          maintainAnimation: true,
+                          maintainState: true,
+                          child: Opacity(
+                            opacity: btnEnter.clamp(0.0, 1.0),
+                            child: TextButton(
+                              onPressed: _openLogin,
+                              child: Text.rich(
+                                TextSpan(
+                                  text: tr('I already have an account  '),
+                                  style: TextStyle(color: AppColors.textGrey),
+                                  children: [
+                                    TextSpan(
+                                      text: tr('Log In'),
+                                      style: TextStyle(
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
+                        const SizedBox(height: 6),
                       ],
                     ),
                   ),
@@ -257,10 +300,11 @@ class _OrbitRingPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = size.width / 2;
 
-    final ringPaint = Paint()
-      ..color = const Color(0xFF00B8C8).withValues(alpha: 0.26)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6;
+    final ringPaint =
+        Paint()
+          ..color = const Color(0xFF00B8C8).withValues(alpha: 0.26)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6;
 
     // Draw dashed orbit circle
     const dashCount = 36;
@@ -277,25 +321,14 @@ class _OrbitRingPainter extends CustomPainter {
     }
 
     // Draw two glowing orbiting nodes
-    final node1 = Offset(
-      center.dx + radius * math.cos(0.4),
-      center.dy + radius * math.sin(0.4),
-    );
+    final node1 = Offset(center.dx + radius * math.cos(0.4), center.dy + radius * math.sin(0.4));
     final node2 = Offset(
       center.dx + radius * math.cos(0.4 + math.pi),
       center.dy + radius * math.sin(0.4 + math.pi),
     );
 
-    canvas.drawCircle(
-      node1,
-      5,
-      Paint()..color = const Color(0xFF00B8C8),
-    );
-    canvas.drawCircle(
-      node2,
-      5,
-      Paint()..color = const Color(0xFF0088FF),
-    );
+    canvas.drawCircle(node1, 5, Paint()..color = const Color(0xFF00B8C8));
+    canvas.drawCircle(node2, 5, Paint()..color = const Color(0xFF0088FF));
   }
 
   @override
@@ -306,10 +339,7 @@ class _MedicalBackdropPainter extends CustomPainter {
   final double ambientProgress;
   final double introProgress;
 
-  _MedicalBackdropPainter({
-    required this.ambientProgress,
-    required this.introProgress,
-  });
+  _MedicalBackdropPainter({required this.ambientProgress, required this.introProgress});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -336,9 +366,10 @@ class _MedicalBackdropPainter extends CustomPainter {
       canvas.translate(dx, dy);
       canvas.rotate(math.sin(phase * 0.5) * 0.35);
 
-      final paint = Paint()
-        ..color = color
-        ..style = PaintingStyle.fill;
+      final paint =
+          Paint()
+            ..color = color
+            ..style = PaintingStyle.fill;
 
       if (isCross) {
         final bar = r * 0.36;
@@ -360,11 +391,7 @@ class _MedicalBackdropPainter extends CustomPainter {
         // Capsule pill silhouette
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            Rect.fromCenter(
-              center: Offset.zero,
-              width: r * 1.4,
-              height: r * 0.65,
-            ),
+            Rect.fromCenter(center: Offset.zero, width: r * 1.4, height: r * 0.65),
             Radius.circular(r * 0.35),
           ),
           paint,

@@ -4,6 +4,7 @@ import '../widgets/animated_medicue_logo.dart';
 import '../widgets/common_widgets.dart';
 import 'login_page.dart';
 import 'splash_page.dart';
+import '../l10n/tr.dart';
 
 class WelcomePage extends StatelessWidget {
   const WelcomePage({super.key});
@@ -68,8 +69,8 @@ class WelcomePage extends StatelessWidget {
                             size: 16,
                             color: AppColors.primary,
                           ),
-                          label: const Text(
-                            'Replay Splash',
+                          label: Text(
+                            tr('Replay Splash'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -93,8 +94,8 @@ class WelcomePage extends StatelessWidget {
 
                       const SizedBox(height: 24),
 
-                      const Text(
-                        'Take Care. Live Better.',
+                      Text(
+                        tr('Take Care. Live Better.'),
                         style: TextStyle(
                           color: AppColors.dark,
                           fontSize: 20,
@@ -119,9 +120,9 @@ class WelcomePage extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    const Text(
-                      'Your smart medicine reminder '
-                      'for a healthier tomorrow.',
+                    Text(
+                      tr('Your smart medicine reminder '
+                      'for a healthier tomorrow.'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: AppColors.dark,
@@ -131,7 +132,7 @@ class WelcomePage extends StatelessWidget {
                     ),
 
                     PrimaryButton(
-                      text: 'Get Started',
+                      text: tr('Get Started'),
                       onPressed: () {
                         Navigator.push(
                           context,
@@ -145,8 +146,8 @@ class WelcomePage extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Text(
-                          'Already have an account? ',
+                        Text(
+                          tr('Already have an account? '),
                           style: TextStyle(
                             color: AppColors.dark,
                             fontSize: 13,
@@ -161,8 +162,8 @@ class WelcomePage extends StatelessWidget {
                               ),
                             );
                           },
-                          child: const Text(
-                            'Log In',
+                          child: Text(
+                            tr('Log In'),
                             style: TextStyle(
                               color: AppColors.primary,
                               fontWeight: FontWeight.bold,

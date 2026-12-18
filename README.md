@@ -1,4 +1,4 @@
-# mediguard
+# MediCue
 
 A new Flutter project.
 

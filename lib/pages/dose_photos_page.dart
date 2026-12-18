@@ -5,6 +5,7 @@ import '../services/app_session.dart';
 import '../widgets/camera_widgets.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/ui_helpers.dart';
+import '../l10n/tr.dart';
 
 /// The drawer photos behind one dose (GET /doses/{id}/photos), with what the
 /// camera counted in each slot. Patient only.
@@ -88,8 +89,8 @@ class _DosePhotosPageState extends State<DosePhotosPage> {
               maxScale: 5,
               child: Image.network(
                 photo.url,
-                errorBuilder: (_, _, _) => const Text(
-                  'This photo link has expired. Go back and open it again.',
+                errorBuilder: (_, _, _) => Text(
+                  tr('This photo link has expired. Go back and open it again.'),
                   style: TextStyle(color: Colors.white),
                 ),
               ),
@@ -122,9 +123,9 @@ class _DosePhotosPageState extends State<DosePhotosPage> {
                   children: [
                     const Icon(Icons.broken_image_outlined, color: AppColors.textGrey, size: 36),
                     const SizedBox(height: 6),
-                    const Text("Couldn't load this photo.",
+                    Text(tr("Couldn't load this photo."),
                         style: TextStyle(color: AppColors.dark)),
-                    TextButton(onPressed: retry, child: const Text('Try again')),
+                    TextButton(onPressed: retry, child: Text(tr('Try again'))),
                   ],
                 ),
               );
@@ -173,18 +174,18 @@ class _DosePhotosPageState extends State<DosePhotosPage> {
           InkWell(onTap: () => openFullScreen(photo), child: buildImage(photo)),
           const SizedBox(height: 10),
           Text(
-            'Taken ${formatDayTime(photo.capturedAt)}',
+            tr('Taken {time}', {'time': formatDayTime(photo.capturedAt)}),
             style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
           ),
           const SizedBox(height: 6),
           if (photo.readings.isEmpty)
-            const Text('No count for this photo yet.', style: TextStyle(color: AppColors.textGrey))
+            Text(tr('No count for this photo yet.'), style: TextStyle(color: AppColors.textGrey))
           else
             ...photo.readings.map(buildReading),
           if (unreadable) ...[
             const SizedBox(height: 8),
-            const Text(
-              'Tip: turn the strip bubbles up, then close the drawer.',
+            Text(
+              tr('Tip: turn the strip bubbles up, then close the drawer.'),
               style: TextStyle(fontSize: 12, color: AppColors.textGrey),
             ),
           ],
@@ -198,7 +199,7 @@ class _DosePhotosPageState extends State<DosePhotosPage> {
     final dose = widget.dose;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(backgroundColor: AppColors.background, title: const Text('Dose photo')),
+      appBar: AppBar(backgroundColor: AppColors.background, title: Text(tr('Dose photo'))),
       body: loading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : error != null && photos.isEmpty
@@ -215,7 +216,7 @@ class _DosePhotosPageState extends State<DosePhotosPage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Slot ${dose.slotNumber} • ${formatDayTime(dose.scheduledAt)}',
+                        tr('Slot {slot} • {time}', {'slot': dose.slotNumber, 'time': formatDayTime(dose.scheduledAt)}),
                         style: const TextStyle(color: AppColors.textGrey),
                       ),
                       const SizedBox(height: 8),
@@ -223,7 +224,7 @@ class _DosePhotosPageState extends State<DosePhotosPage> {
                         Align(alignment: Alignment.centerLeft, child: DoseVerificationBadge(dose)),
                       const SizedBox(height: 16),
                       if (photos.isEmpty)
-                        const CardBox(
+                        CardBox(
                           padding: EdgeInsets.all(18),
                           child: Row(
                             children: [
@@ -231,8 +232,8 @@ class _DosePhotosPageState extends State<DosePhotosPage> {
                               SizedBox(width: 12),
                               Expanded(
                                 child: Text(
-                                  'No photo for this dose. Photos are kept for 7 days, and only '
-                                  'when the camera is on.',
+                                  tr('No photo for this dose. Photos are kept for 7 days, and only '
+                                  'when the camera is on.'),
                                   style: TextStyle(color: AppColors.dark),
                                 ),
                               ),
@@ -241,8 +242,8 @@ class _DosePhotosPageState extends State<DosePhotosPage> {
                         ),
                       ...photos.map(buildPhoto),
                       if (photos.isNotEmpty)
-                        const Text(
-                          'Only you can see these photos. They are deleted after 7 days.',
+                        Text(
+                          tr('Only you can see these photos. They are deleted after 7 days.'),
                           style: TextStyle(fontSize: 12, color: AppColors.textGrey),
                         ),
                     ],

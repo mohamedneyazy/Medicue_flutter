@@ -97,3 +97,29 @@ code, resend cooldown, rate limiting).
 the new fields (also from an older server without them), and widget tests for the badges, the confirm
 prompt on the dashboard, the photo viewer (empty list, one refetch on a failed image), the consent
 switch, the bottle camera switch and the `dose_unconfirmed` notification.
+
+## App-only features added in `app-polish-v2` (no backend change)
+
+Everything below uses endpoints that already existed in `docs/openapi.json`.
+
+| Screen | How to get there | Endpoints |
+|---|---|---|
+| **Medicine details** (`lib/pages/medicine_details_page.dart`): edit name, pills per dose and notes; list of schedules with pause/resume switch, edit (times, repeat, course dates) and delete; add reminders when the medicine sits in a slot; 30-day adherence; recent doses; stop the medicine. Stopped medicines open read-only. | Medicines tab → tap a medicine | `GET/PATCH /medicines/{id}`, `GET /schedules?medicine_id=`, `POST /schedules`, `PATCH/DELETE /schedules/{id}`, `GET /doses/adherence` (`by_medicine`) |
+| **Add Medicine**: "Remind me" switch (off = as needed), 1–4 times a day or custom times, repeat Daily / Interval (every N days, 2–30) / Some days, start date, end date or Ongoing (7/14/30/90-day shortcuts). | Medicines tab → Add medicine | `POST /schedules` with `start_date`, `end_date`, `every_n_days` |
+| **Dose History** (`lib/pages/dose_history_page.dart`, `DoseHistoryView`): 7/30/90 days or a custom range (max 92 days, the backend limit), status filters with counts, adherence ring, per-medicine breakdown (tap one to filter), doses grouped by day. | History tab; Medicine details → Full history | `GET /doses?from&to`, `GET /doses/adherence?from&to` |
+| **Caregiver: patient history**: the same view for a patient, plus the missed-dose alert switch for this link. | Caregiver home → patient → History tab | `GET /caregivers/patients/{id}/doses`, `GET /caregivers/patients/{id}/adherence?from&to`, `PATCH /caregivers/{link_id}` |
+| **Missed-dose alert switch** on each caregiver link (both sides). | Patient: My Caregivers. Caregiver: patient page, or My Profile | `PATCH /caregivers/{link_id} {"notify_on_missed": bool}` |
+| **Settings** (`lib/pages/settings_page.dart`): snooze, missed-after time, low-supply level, buzzer, LED colour, quiet hours. Save appears when something changed. | Profile → Reminder & bottle settings | `GET/PUT /users/me/settings` |
+| **Delete account**: explains what is removed, asks to type DELETE, then returns to login. | Profile (patient or caregiver) → Delete my account | `DELETE /users/me` |
+| **Caregiver profile**: name and phone, alert switch per patient, stop following a patient, copy my email for patients, log out, delete account. | Caregiver home → avatar (top right) | `PATCH /users/me`, `PATCH/DELETE /caregivers/{link_id}` |
+| **Notifications**: All/Unread filter, grouped by day, detail chips (patient, medicine, slot, dose time). `wrong_slot` shows which slot was opened and which was due (`details.due_medicine_name`, `due_slot_number`) on a slot map; `possible_double_dose` explains what to do. | Bell icon | `GET /notifications` (`details`) |
+| **Stopped medicines**: separate, collapsible list under My Medicines; history is kept and visible. | Medicines tab | `GET /medicines?include_archived=true` |
+
+Shared pieces: `lib/theme/app_theme.dart` (one theme and page transition), `lib/widgets/animations.dart`
+(fade-in stagger, press feedback, progress ring, count-up, segment bar, dose-taken celebration),
+`lib/widgets/states.dart` (empty states, skeleton loading, confirm dialog), `lib/widgets/dose_tile.dart`,
+`lib/widgets/schedule_editor.dart`. All animations run once and stop, so `pumpAndSettle` still works.
+
+Tests: `test/features_test.dart` (new API calls, models, settings, medicine details, history filters,
+alert switch, wrong-slot notification) and `test/layout_smoke_test.dart` (every main screen on a
+360 × 740 phone, fails on any overflow).

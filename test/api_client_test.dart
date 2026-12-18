@@ -127,7 +127,7 @@ void main() {
 
   test('backend errors keep their code and user-facing message', () async {
     final client = clientWith((r) async => json(
-          {'detail': 'This dose can no longer be taken: its window has closed.', 'code': 'DOSE_WINDOW_CLOSED'},
+          {'detail': 'This dose can no longer be recorded: its window has closed.', 'code': 'DOSE_WINDOW_CLOSED'},
           409,
         ));
     await expectLater(

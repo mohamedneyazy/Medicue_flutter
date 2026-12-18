@@ -11,7 +11,17 @@ class MediCueApi {
 
   MediCueApi(this.client);
 
-  static String _day(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
+  /// Called after a change that can move dose times (schedules, medicines,
+  /// slots), so phone reminders are scheduled again.
+  void Function()? onSchedulesChanged;
+
+  Future<T> _changes<T>(Future<T> call) async {
+    final result = await call;
+    onSchedulesChanged?.call();
+    return result;
+  }
+
+  static String _day(DateTime d) => DateFormat('yyyy-MM-dd', 'en_US').format(d);
 
   List<T> _list<T>(dynamic data, T Function(Json) parse) =>
       (data as List).cast<Json>().map(parse).toList();
@@ -125,6 +135,41 @@ class MediCueApi {
 
   // ---------------------------------------------------------------- user
 
+  /// Deletes the account and all of its data. Cannot be undone. The tokens
+  /// are dropped locally too.
+  Future<void> deleteAccount() async {
+    await client.delete('/users/me');
+    await client.clearTokens();
+  }
+
+  Future<UserSettings> settings() async =>
+      UserSettings.fromJson(await client.get('/users/me/settings') as Json);
+
+  /// Sends only the fields given. Quiet hours: pass both times ("HH:MM") to
+  /// set them, or [clearQuietHours] to turn them off.
+  Future<UserSettings> updateSettings({
+    int? snoozeMin,
+    int? missedAfterMin,
+    int? lowSupplyPills,
+    bool? buzzer,
+    String? ledColor,
+    String? quietHoursStart,
+    String? quietHoursEnd,
+    bool clearQuietHours = false,
+  }) async {
+    final data = await client.put('/users/me/settings', body: {
+      if (snoozeMin != null) 'snooze_min': snoozeMin,
+      if (missedAfterMin != null) 'missed_after_min': missedAfterMin,
+      if (lowSupplyPills != null) 'low_supply_pills': lowSupplyPills,
+      if (buzzer != null) 'buzzer': buzzer,
+      if (ledColor != null) 'led_color': ledColor,
+      if (clearQuietHours) ...{'quiet_hours_start': null, 'quiet_hours_end': null},
+      if (!clearQuietHours && quietHoursStart != null) 'quiet_hours_start': quietHoursStart,
+      if (!clearQuietHours && quietHoursEnd != null) 'quiet_hours_end': quietHoursEnd,
+    });
+    return UserSettings.fromJson(data as Json);
+  }
+
   Future<AppUser> me() async => AppUser.fromJson(await client.get('/users/me') as Json);
 
   Future<AppUser> updateMe({String? fullName, String? phoneNumber, String? timezone}) async {
@@ -148,13 +193,35 @@ class MediCueApi {
   Future<List<CatalogItem>> searchCatalog(String query, {int limit = 8}) async {
     if (query.trim().length < 2) return const [];
     final data = await client.get('/catalog', query: {'q': query.trim(), 'limit': '$limit'});
-    return _list(data, CatalogItem.fromJson);
+    // Pills only: hide inhalers, liquids and injections the catalog may still hold.
+    return _list(data, CatalogItem.fromJson).where((item) => item.isPill).toList();
   }
 
   // ----------------------------------------------------------- medicines
 
-  Future<List<Medicine>> medicines() async =>
-      _list(await client.get('/medicines'), Medicine.fromJson);
+  /// Active medicines; with [includeArchived] the stopped ones too.
+  Future<List<Medicine>> medicines({bool includeArchived = false}) async => _list(
+      await client.get('/medicines', query: {if (includeArchived) 'include_archived': 'true'}),
+      Medicine.fromJson);
+
+  Future<Medicine> medicine(String medicineId) async =>
+      Medicine.fromJson(await client.get('/medicines/$medicineId') as Json);
+
+  /// Changes name, pills per dose and/or notes. An empty [notes] clears them.
+  /// Archived medicines can't change (409 MEDICINE_ARCHIVED).
+  Future<Medicine> updateMedicine(
+    String medicineId, {
+    String? name,
+    int? pillsPerDose,
+    String? notes,
+  }) async {
+    final data = await _changes(client.patch('/medicines/$medicineId', body: {
+      if (name != null) 'name': name,
+      if (pillsPerDose != null) 'pills_amount_taken': pillsPerDose,
+      if (notes != null) 'notes': notes.isEmpty ? null : notes,
+    }));
+    return Medicine.fromJson(data as Json);
+  }
 
   Future<Medicine> createMedicine({
     String? name,
@@ -172,7 +239,8 @@ class MediCueApi {
   }
 
   /// Stops a medicine. History is kept; its slot and schedules are cleared.
-  Future<void> archiveMedicine(String medicineId) => client.delete('/medicines/$medicineId');
+  Future<void> archiveMedicine(String medicineId) =>
+      _changes(client.delete('/medicines/$medicineId'));
 
   // ------------------------------------------------------------- devices
 
@@ -187,7 +255,7 @@ class MediCueApi {
     return Device.fromJson(data as Json);
   }
 
-  Future<void> unpairDevice(String deviceId) => client.delete('/devices/$deviceId');
+  Future<void> unpairDevice(String deviceId) => _changes(client.delete('/devices/$deviceId'));
 
   /// Renames the bottle and/or switches its camera. Send at least one.
   Future<Device> updateDevice(String deviceId, {String? name, bool? cameraEnabled}) async {
@@ -205,10 +273,10 @@ class MediCueApi {
       _list(await client.get('/devices/$deviceId/slots'), Slot.fromJson);
 
   Future<Slot> assignSlot(String deviceId, int slotNumber, String? medicineId, {int? pills}) async {
-    final data = await client.put('/devices/$deviceId/slots/$slotNumber', body: {
+    final data = await _changes(client.put('/devices/$deviceId/slots/$slotNumber', body: {
       'medicine_id': medicineId,
       if (pills != null) 'pills_remaining': pills,
-    });
+    }));
     return Slot.fromJson(data as Json);
   }
 
@@ -222,8 +290,13 @@ class MediCueApi {
 
   // ----------------------------------------------------------- schedules
 
-  Future<List<Schedule>> schedules() async =>
-      _list(await client.get('/schedules'), Schedule.fromJson);
+  Future<List<Schedule>> schedules({String? medicineId, bool activeOnly = false}) async =>
+      _list(
+          await client.get('/schedules', query: {
+            'medicine_id': medicineId,
+            if (activeOnly) 'active_only': 'true',
+          }),
+          Schedule.fromJson);
 
   /// [times] are "HH:MM" in the patient's own timezone.
   Future<Schedule> createSchedule({
@@ -232,16 +305,47 @@ class MediCueApi {
     required List<String> times,
     List<int> daysOfWeek = const [1, 2, 3, 4, 5, 6, 7],
     DateTime? startDate,
+    DateTime? endDate,
+    int everyNDays = 1,
   }) async {
-    final data = await client.post('/schedules', body: {
+    final data = await _changes(client.post('/schedules', body: {
       'medicine_id': medicineId,
       'slot_id': slotId,
       'times': times,
       'days_of_week': daysOfWeek,
       'start_date': _day(startDate ?? DateTime.now()),
-    });
+      if (endDate != null) 'end_date': _day(endDate),
+      if (everyNDays != 1) 'every_n_days': everyNDays, // the backend's default is 1
+    }));
     return Schedule.fromJson(data as Json);
   }
+
+  /// Changes a schedule (medicine and slot can't change). Only the fields
+  /// given are sent; [clearEndDate] makes the course ongoing again.
+  Future<Schedule> updateSchedule(
+    String scheduleId, {
+    List<String>? times,
+    List<int>? daysOfWeek,
+    DateTime? startDate,
+    DateTime? endDate,
+    bool clearEndDate = false,
+    int? everyNDays,
+    bool? isActive,
+  }) async {
+    final data = await _changes(client.patch('/schedules/$scheduleId', body: {
+      if (times != null) 'times': times,
+      if (daysOfWeek != null) 'days_of_week': daysOfWeek,
+      if (startDate != null) 'start_date': _day(startDate),
+      if (clearEndDate) 'end_date': null else if (endDate != null) 'end_date': _day(endDate),
+      if (everyNDays != null) 'every_n_days': everyNDays,
+      if (isActive != null) 'is_active': isActive,
+    }));
+    return Schedule.fromJson(data as Json);
+  }
+
+  /// Stops a schedule and drops its future doses. Past doses stay.
+  Future<void> deleteSchedule(String scheduleId) =>
+      _changes(client.delete('/schedules/$scheduleId'));
 
   // --------------------------------------------------------------- doses
 
@@ -265,11 +369,21 @@ class MediCueApi {
     return Adherence.fromJson(data as Json);
   }
 
+  /// Called after a dose is taken or skipped here, so the phone stops
+  /// reminding about it. The bottle asks the server by itself.
+  void Function(Dose dose)? onDoseRecorded;
+
+  Dose _recorded(dynamic data) {
+    final dose = Dose.fromJson(data as Json);
+    onDoseRecorded?.call(dose);
+    return dose;
+  }
+
   Future<Dose> takeDose(String doseId) async =>
-      Dose.fromJson(await client.post('/doses/$doseId/take') as Json);
+      _recorded(await client.post('/doses/$doseId/take'));
 
   Future<Dose> skipDose(String doseId) async =>
-      Dose.fromJson(await client.post('/doses/$doseId/skip') as Json);
+      _recorded(await client.post('/doses/$doseId/skip'));
 
   /// Answers "Did you take it?" for a dose with needsConfirmation. Throws
   /// [ApiException] with code DOSE_CONFIRMATION_NOT_NEEDED (409) when it was
@@ -282,9 +396,14 @@ class MediCueApi {
   Future<List<DosePhoto>> getDosePhotos(String doseId) async =>
       _list(await client.get('/doses/$doseId/photos'), DosePhoto.fromJson);
 
+  /// The bottle's newest photo with the slots and pills the camera found in it.
+  Future<CameraTest> cameraTest(String deviceId) async =>
+      CameraTest.fromJson(await client.get('/devices/$deviceId/camera-test') as Json);
+
   // ---------------------------------------------------------- caregivers
 
-  /// The caregivers looking after me (patient view).
+  /// The caregivers looking after me (patient view), with invites they have
+  /// not accepted yet ([CareLink.isPending]).
   Future<List<CareLink>> myCaregivers() async => (await client.get('/caregivers') as List)
       .cast<Json>()
       .map((j) => CareLink.fromJson(j, 'caregiver'))
@@ -298,7 +417,27 @@ class MediCueApi {
     return CareLink.fromJson(data as Json, 'caregiver');
   }
 
+  /// Ends a link. On a pending invite: the caregiver declines, or the patient
+  /// cancels it.
   Future<void> removeCareLink(String linkId) => client.delete('/caregivers/$linkId');
+
+  /// Invites from patients that wait for me to accept or decline (caregiver
+  /// view). Older servers without invites answer 404/405: then there are none.
+  Future<List<CareLink>> myInvites() async {
+    try {
+      return (await client.get('/caregivers/invites') as List)
+          .cast<Json>()
+          .map((j) => CareLink.fromJson(j, 'patient'))
+          .toList();
+    } on ApiException catch (e) {
+      if (e.statusCode == 404 || e.statusCode == 405 || e.statusCode == 422) return [];
+      rethrow;
+    }
+  }
+
+  /// Accepts a patient's invite; from now on I see their doses.
+  Future<CareLink> acceptInvite(String linkId) async =>
+      CareLink.fromJson(await client.post('/caregivers/$linkId/accept') as Json, 'patient');
 
   /// The patients I look after (caregiver view).
   Future<List<CareLink>> myPatients() async => (await client.get('/caregivers/patients') as List)
@@ -309,8 +448,26 @@ class MediCueApi {
   Future<List<Dose>> patientDosesToday(String patientId) async =>
       _list(await client.get('/caregivers/patients/$patientId/doses/today'), Dose.fromJson);
 
-  Future<Adherence> patientAdherence(String patientId) async => Adherence.fromJson(
-      await client.get('/caregivers/patients/$patientId/adherence') as Json);
+  Future<Adherence> patientAdherence(String patientId, {DateTime? from, DateTime? to}) async =>
+      Adherence.fromJson(await client.get('/caregivers/patients/$patientId/adherence', query: {
+        'from': from == null ? null : _day(from),
+        'to': to == null ? null : _day(to),
+      }) as Json);
+
+  /// A patient's doses over a range of their local days (caregiver view).
+  Future<List<Dose>> patientDoses(String patientId,
+      {DateTime? from, DateTime? to, String? status}) async {
+    final data = await client.get('/caregivers/patients/$patientId/doses', query: {
+      'from': from == null ? null : _day(from),
+      'to': to == null ? null : _day(to),
+      'status': status,
+    });
+    return _list(data, Dose.fromJson);
+  }
+
+  /// Turns missed-dose alerts on or off for a link. Either side may call it.
+  Future<void> setNotifyOnMissed(String linkId, bool notify) =>
+      client.patch('/caregivers/$linkId', body: {'notify_on_missed': notify});
 
   // ------------------------------------------------------- notifications
 

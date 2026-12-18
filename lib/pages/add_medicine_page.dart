@@ -7,16 +7,51 @@ import '../api/api_client.dart';
 import '../models/models.dart';
 import '../services/app_session.dart';
 import '../widgets/camera_widgets.dart';
+import '../widgets/animations.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/schedule_editor.dart';
 import '../widgets/ui_helpers.dart';
 import 'devices_page.dart';
+import '../l10n/tr.dart';
+
+/// Strength of one pill, picked from a list instead of typed.
+const strengthAmounts = [
+  '0.125', '0.25', '0.5', '1', '2', '2.5', '3', '4', '5', '6.25', '7.5', '8', '10', '12.5',
+  '15', '16', '20', '25', '30', '32', '40', '50', '60', '62.5', '75', '80', '88', '100', '112',
+  '120', '125', '137', '150', '160', '175', '200', '250', '300', '320', '400', '500', '600',
+  '750', '850', '1000',
+];
+const strengthUnits = ['mg', 'mcg', 'g'];
+
+/// The bottle holds pills on blister strips, so only these forms.
+const pillTypes = ['Tablet', 'Capsule'];
+
+/// "500 mg" -> ('500', 'mg'), "50/1000 mg" -> ('50/1000', 'mg'); null if it doesn't fit.
+(String, String)? parseStrength(String? text) {
+  final m = RegExp(r'^\s*([0-9.]+(?:\s*/\s*[0-9.]+)*)\s*(mg|mcg|µg|g)\b', caseSensitive: false)
+      .firstMatch(text ?? '');
+  if (m == null) return null;
+  final unit = m.group(2)!.toLowerCase();
+  return (m.group(1)!.replaceAll(' ', ''), unit == 'µg' ? 'mcg' : unit);
+}
+
+/// "2 pills × 500 mg = 1000 mg per dose". Combination strengths ("50/1000") aren't multiplied.
+String doseTotalText(int pills, String amount, String unit) {
+  final each = '$amount $unit';
+  if (pills == 1) return tr('1 pill of {each} per dose', {'each': each});
+  final value = double.tryParse(amount);
+  if (value == null) return tr('{n} pills of {each} per dose', {'n': pills, 'each': each});
+  final total = value * pills;
+  final shown = total == total.roundToDouble() ? total.round().toString() : '${double.parse(total.toStringAsFixed(3))}';
+  return tr('{n} pills × {each} = {total} per dose', {'n': pills, 'each': each, 'total': '$shown $unit'});
+}
 
 /// A free bottle slot the new medicine can go into.
 class _SlotChoice {
   final Device device;
   final Slot slot;
   const _SlotChoice(this.device, this.slot);
-  String get label => '${device.name} • Slot ${slot.slotNumber}';
+  String get label => tr('{device} • Slot {slot}', {'device': device.name, 'slot': slot.slotNumber});
 }
 
 /// Adds a medicine in three backend calls:
@@ -35,19 +70,28 @@ class AddMedicinePage extends StatefulWidget {
 class _AddMedicinePageState extends State<AddMedicinePage> {
   final formKey = GlobalKey<FormState>();
   final nameController = TextEditingController();
-  final dosageController = TextEditingController();
   final pillsInSlotController = TextEditingController(text: '30');
   final nameFocus = FocusNode();
 
   String medicineType = 'Tablet';
-  String frequency = 'Once daily';
+
+  /// Strength of one pill, e.g. '500' + 'mg'. Picked, never typed.
+  String? strengthAmount;
+  String strengthUnit = 'mg';
+
+  /// Catalog strengths that aren't in [strengthAmounts], e.g. '50/1000'.
+  final extraAmounts = <String>[];
   String instructions = 'After food';
   int pillsPerDose = 1;
 
   /// Set when the name was picked from the catalog suggestions.
   CatalogItem? catalogItem;
 
-  TimeOfDay reminderTime = const TimeOfDay(hour: 8, minute: 0);
+  /// false = "as needed": the medicine is saved without reminders.
+  bool remind = true;
+
+  /// Reminder times, repeat and course dates.
+  final ScheduleDraft schedule = ScheduleDraft();
 
   List<_SlotChoice> freeSlots = [];
   _SlotChoice? selectedSlot;
@@ -64,7 +108,6 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
   @override
   void dispose() {
     nameController.dispose();
-    dosageController.dispose();
     pillsInSlotController.dispose();
     nameFocus.dispose();
     super.dispose();
@@ -94,69 +137,29 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
     }
   }
 
-  String get formattedTime {
-    final hour = reminderTime.hourOfPeriod == 0
-        ? 12
-        : reminderTime.hourOfPeriod;
-
-    final minute = reminderTime.minute.toString().padLeft(2, '0');
-    final period = reminderTime.period == DayPeriod.am ? 'AM' : 'PM';
-
-    return '$hour:$minute $period';
-  }
-
-  /// Reminder times ("HH:MM", 24 h) for the chosen frequency, spread evenly
-  /// through the day from the first reminder.
-  List<String> get scheduleTimes {
-    final perDay = switch (frequency) {
-      'Twice daily' => 2,
-      'Three times daily' => 3,
-      _ => 1,
-    };
-    final first = reminderTime.hour * 60 + reminderTime.minute;
-    final times = <String>{};
-    for (var i = 0; i < perDay; i++) {
-      final m = (first + i * (24 * 60 ~/ perDay)) % (24 * 60);
-      times.add('${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}');
-    }
-    return times.toList()..sort();
-  }
-
-  /// 1 = Monday ... 7 = Sunday, like the backend (and Dart's DateTime.weekday).
-  List<int> get scheduleDays =>
-      frequency == 'Every week' ? [DateTime.now().weekday] : const [1, 2, 3, 4, 5, 6, 7];
-
-  Future<void> selectTime() async {
-    final selectedTime = await showTimePicker(
-      context: context,
-      initialTime: reminderTime,
-    );
-
-    if (selectedTime != null) {
-      setState(() {
-        reminderTime = selectedTime;
-      });
-    }
-  }
-
   Future<void> saveMedicine() async {
     if (!formKey.currentState!.validate()) {
       return;
     }
 
-    final wantsReminders = frequency != 'As needed';
+    final wantsReminders = remind;
+    final problem = wantsReminders ? schedule.validate() : null;
+    if (problem != null) {
+      showError(context, ApiException(0, 'INVALID_SCHEDULE', problem));
+      return;
+    }
     if (wantsReminders && selectedSlot == null) {
       final saveAnyway = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('No bottle slot'),
+          title: Text(tr('No bottle slot')),
           content: Text(hasBottle
-              ? 'All your bottle slots are in use, so this medicine will be saved without reminders.'
-              : 'Reminders come from your MediCue bottle. Pair it first, or save this medicine without reminders.'),
+              ? tr('All your bottle slots are in use, so this medicine will be saved without reminders.')
+              : tr('Reminders come from your MediCue bottle. Pair it first, or save this medicine without reminders.')),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
             FilledButton(
-                onPressed: () => Navigator.pop(ctx, true), child: const Text('Save without reminders')),
+                onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Save without reminders'))),
           ],
         ),
       );
@@ -172,7 +175,7 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
         name: name,
         catalogId: catalogItem != null && catalogItem!.label == name ? catalogItem!.id : null,
         pillsPerDose: pillsPerDose,
-        notes: [dosageController.text.trim(), medicineType, instructions]
+        notes: ['$strengthAmount $strengthUnit', medicineType, instructions]
             .where((s) => s.isNotEmpty)
             .join(' • '),
       );
@@ -189,8 +192,11 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
           await api.createSchedule(
             medicineId: medicine.id,
             slotId: slot.id,
-            times: scheduleTimes,
-            daysOfWeek: scheduleDays,
+            times: schedule.timeStrings,
+            daysOfWeek: schedule.daysOfWeek,
+            everyNDays: schedule.everyN,
+            startDate: schedule.startDate,
+            endDate: schedule.endDate,
           );
         }
         await showBottleCounts(choice.device);
@@ -225,7 +231,7 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
 
   InputDecoration fieldDecoration(String hint, IconData icon) {
     return InputDecoration(
-      hintText: hint,
+      hintText: tr(hint),
       hintStyle: const TextStyle(
         color: AppColors.textGrey,
         fontSize: 14,
@@ -262,7 +268,7 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 9),
       child: Text(
-        text,
+        tr(text),
         style: const TextStyle(
           color: AppColors.dark,
           fontSize: 14,
@@ -273,17 +279,89 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
   }
 
   Widget dropdown<T>(T value, List<T> items, String hint, IconData icon, ValueChanged<T> onChanged,
-      {String Function(T)? label}) {
+      {String Function(T)? label, Key? key}) {
     return DropdownButtonFormField<T>(
+      key: key,
       initialValue: value,
       isExpanded: true,
       decoration: fieldDecoration(hint, icon),
       items: items
-          .map((item) => DropdownMenuItem(value: item, child: Text(label?.call(item) ?? '$item')))
+          .map((item) => DropdownMenuItem(value: item, child: Text(label?.call(item) ?? tr('$item'))))
           .toList(),
       onChanged: (v) {
         if (v != null) setState(() => onChanged(v));
       },
+    );
+  }
+
+  /// Strength of one pill: an amount and a unit, both picked from lists.
+  Widget _strengthPicker() {
+    final amounts = [...extraAmounts, ...strengthAmounts];
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 3,
+          child: DropdownButtonFormField<String>(
+            key: ValueKey('strength-amount-$strengthAmount'),
+            initialValue: strengthAmount,
+            isExpanded: true,
+            menuMaxHeight: 320,
+            decoration: fieldDecoration('Choose', Icons.scale_outlined),
+            items: [for (final a in amounts) DropdownMenuItem(value: a, child: Text(a))],
+            validator: (v) => v == null ? tr('Choose the strength') : null,
+            onChanged: (v) => setState(() => strengthAmount = v),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          flex: 2,
+          child: DropdownButtonFormField<String>(
+            key: ValueKey('strength-unit-$strengthUnit'),
+            initialValue: strengthUnit,
+            isExpanded: true,
+            decoration: fieldDecoration('Unit', Icons.straighten_outlined),
+            items: [for (final u in strengthUnits) DropdownMenuItem(value: u, child: Text(u))],
+            onChanged: (v) {
+              if (v != null) setState(() => strengthUnit = v);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// What the catalog says the medicine is for, its warnings, and that this is
+  /// general information only.
+  Widget _catalogInfo(CatalogItem item) {
+    const small = TextStyle(fontSize: 12, color: AppColors.textGrey, height: 1.35);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (item.uses != null) Text(tr('Used for: {uses}', {'uses': item.uses}), style: small),
+          if (item.warnings != null) ...[
+            const SizedBox(height: 6),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.warning_amber_rounded, size: 16, color: Color(0xFFB26A00)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    item.warnings!,
+                    key: const Key('catalog-warnings'),
+                    style: small.copyWith(color: AppColors.dark),
+                  ),
+                ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 6),
+          Text(tr(medicalDisclaimer), style: small),
+        ],
+      ),
     );
   }
 
@@ -304,13 +382,17 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
         },
         onSelected: (item) => setState(() {
           catalogItem = item;
-          if (item.strength != null && dosageController.text.isEmpty) {
-            dosageController.text = item.strength!;
+          final parsed = parseStrength(item.strength);
+          if (parsed != null) {
+            final (amount, unit) = parsed;
+            if (!strengthAmounts.contains(amount) && !extraAmounts.contains(amount)) {
+              extraAmounts.add(amount);
+            }
+            strengthAmount = amount;
+            strengthUnit = unit;
           }
           final form = item.form?.toLowerCase() ?? '';
-          for (final type in ['Tablet', 'Capsule', 'Syrup', 'Drops', 'Injection']) {
-            if (form.contains(type.toLowerCase())) medicineType = type;
-          }
+          medicineType = form.contains('capsule') ? 'Capsule' : 'Tablet';
         }),
         fieldViewBuilder: (context, controller, focusNode, onSubmit) => TextFormField(
           controller: controller,
@@ -318,7 +400,7 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
           decoration: fieldDecoration('e.g. Glucophage', Icons.medication_outlined),
           validator: (value) {
             if (value == null || value.trim().isEmpty) {
-              return 'Please enter the medicine name';
+              return tr('Please enter the medicine name');
             }
             return null;
           },
@@ -366,8 +448,8 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
             Expanded(
               child: Text(
                 hasBottle
-                    ? 'All bottle slots are in use. Stop a medicine to free one.'
-                    : 'Pair your MediCue bottle to get reminders.',
+                    ? tr('All bottle slots are in use. Stop a medicine to free one.')
+                    : tr('Pair your MediCue bottle to get reminders.'),
                 style: const TextStyle(color: AppColors.dark, fontSize: 13),
               ),
             ),
@@ -378,7 +460,7 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
                       context, MaterialPageRoute(builder: (_) => const DevicesPage()));
                   loadSlots();
                 },
-                child: const Text('Pair'),
+                child: Text(tr('Pair')),
               ),
           ],
         ),
@@ -403,13 +485,55 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
           decoration: fieldDecoration('e.g. 30', Icons.inventory_2_outlined),
           validator: (value) {
             final n = int.tryParse(value?.trim() ?? '');
-            if (n == null || n < 0 || n > 1000) return 'Enter a number from 0 to 1000';
+            if (n == null || n < 0 || n > 1000) return tr('Enter a number from 0 to 1000');
             return null;
           },
         ),
         const SizedBox(height: 12),
         const RefillGuide(),
       ],
+    );
+  }
+
+  /// Reminders on/off, and when on: times, repeat and course dates.
+  Widget _remindCard() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.border),
+      ),
+      // the switch paints its tap effect on the nearest Material
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: remind,
+            onChanged: (v) => setState(() => remind = v),
+            title: Text(tr('Remind me'),
+                style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.dark)),
+            subtitle: Text(
+              remind ? schedule.summary : tr('As needed: no reminders'),
+              style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: remind
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: ScheduleEditor(draft: schedule, onChanged: () => setState(() {})),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      )),
     );
   }
 
@@ -427,8 +551,8 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
             color: AppColors.dark,
           ),
         ),
-        title: const Text(
-          'Add Medicine',
+        title: Text(
+          tr('Add Medicine'),
           style: TextStyle(
             color: AppColors.dark,
             fontSize: 20,
@@ -445,19 +569,19 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Add a New Medicine',
+                FadeSlideIn(child: Text(
+                  tr('Add a New Medicine'),
                   style: TextStyle(
                     fontSize: 23,
                     fontWeight: FontWeight.bold,
                     color: AppColors.dark,
                   ),
-                ),
+                )),
 
                 const SizedBox(height: 8),
 
-                const Text(
-                  'Enter your medication details and set a reminder.',
+                Text(
+                  tr('Enter your medication details, reminders and how long the course lasts.'),
                   style: TextStyle(
                     fontSize: 14,
                     color: AppColors.textGrey,
@@ -470,31 +594,14 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
 
                 buildNameField(),
 
-                if (catalogItem?.uses != null && catalogItem!.label == nameController.text) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    'Used for: ${catalogItem!.uses}',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
-                  ),
-                ],
+                if (catalogItem != null && catalogItem!.label == nameController.text)
+                  _catalogInfo(catalogItem!),
 
                 const SizedBox(height: 20),
 
-                sectionLabel('Dosage'),
+                sectionLabel('Strength of one pill'),
 
-                TextFormField(
-                  controller: dosageController,
-                  decoration: fieldDecoration(
-                    'e.g. 500 mg',
-                    Icons.scale_outlined,
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Please enter the dosage';
-                    }
-                    return null;
-                  },
-                ),
+                _strengthPicker(),
 
                 const SizedBox(height: 20),
 
@@ -503,80 +610,38 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
                 dropdown<int>(pillsPerDose, [1, 2, 3, 4], 'Pills per dose', Icons.tag,
                     (v) => pillsPerDose = v),
 
+                if (strengthAmount != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    doseTotalText(pillsPerDose, strengthAmount!, strengthUnit),
+                    key: const Key('dose-total'),
+                    style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
+                  ),
+                ],
+
                 const SizedBox(height: 20),
 
                 sectionLabel('Medicine Type'),
 
                 dropdown<String>(
                   medicineType,
-                  ['Tablet', 'Capsule', 'Syrup', 'Drops', 'Injection', 'Other'],
+                  pillTypes,
                   'Select medicine type',
                   Icons.category_outlined,
                   (v) => medicineType = v,
+                  key: ValueKey('type-$medicineType'),
+                ),
+
+                const SizedBox(height: 6),
+
+                Text(
+                  tr('The MediCue bottle holds tablets and capsules only.'),
+                  style: TextStyle(fontSize: 12, color: AppColors.textGrey),
                 ),
 
                 const SizedBox(height: 20),
 
-                sectionLabel('Frequency'),
-
-                dropdown<String>(
-                  frequency,
-                  ['Once daily', 'Twice daily', 'Three times daily', 'Every week', 'As needed'],
-                  'Select frequency',
-                  Icons.repeat,
-                  (v) => frequency = v,
-                ),
-
-                if (frequency != 'As needed') ...[
-                  const SizedBox(height: 20),
-
-                  sectionLabel('First Reminder Time'),
-
-                  InkWell(
-                    onTap: selectTime,
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 15,
-                        vertical: 17,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.access_time,
-                            color: AppColors.primary,
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            formattedTime,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              color: AppColors.dark,
-                            ),
-                          ),
-                          const Spacer(),
-                          const Icon(
-                            Icons.keyboard_arrow_down,
-                            color: AppColors.textGrey,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 6),
-
-                  Text(
-                    'Reminders at ${scheduleTimes.join(', ')}',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
-                  ),
-                ],
+                _remindCard(),
 
                 const SizedBox(height: 20),
 
@@ -599,7 +664,7 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
                 const SizedBox(height: 35),
 
                 PrimaryButton(
-                  text: 'Save Medicine',
+                  text: tr('Save Medicine'),
                   onPressed: saveMedicine,
                   loading: saving,
                 ),
@@ -609,8 +674,8 @@ class _AddMedicinePageState extends State<AddMedicinePage> {
                 Center(
                   child: TextButton(
                     onPressed: () => Navigator.pop(context),
-                    child: const Text(
-                      'Cancel',
+                    child: Text(
+                      tr('Cancel'),
                       style: TextStyle(
                         color: AppColors.textGrey,
                       ),

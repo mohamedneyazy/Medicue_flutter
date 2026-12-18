@@ -5,6 +5,7 @@ import '../models/models.dart';
 import '../services/app_session.dart';
 import 'common_widgets.dart';
 import 'ui_helpers.dart';
+import '../l10n/tr.dart';
 
 // Pieces shared by the camera screens: dose badges, the "Did you take it?"
 // prompt, the refill guide and the slot-count summary.
@@ -36,7 +37,11 @@ class InfoChip extends StatelessWidget {
         children: [
           Icon(icon, size: 13, color: fg),
           const SizedBox(width: 4),
-          Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg)),
+          Flexible(
+            child: Text(label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg)),
+          ),
         ],
       ),
     );
@@ -56,24 +61,24 @@ class DoseVerificationBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (dose.needsConfirmation) {
-      return const InfoChip(
+      return InfoChip(
         icon: Icons.help_outline,
-        label: 'Needs confirming',
+        label: tr('Needs confirming'),
         colors: CameraColors.confirm,
       );
     }
     if (!dose.isDone) return const SizedBox.shrink();
     if (dose.verifiedBy == VerifiedBy.camera) {
-      return const InfoChip(
+      return InfoChip(
         icon: Icons.photo_camera_outlined,
-        label: 'Verified by camera',
+        label: tr('Verified by camera'),
         colors: CameraColors.verified,
       );
     }
     if (dose.verifiedBy == VerifiedBy.device) {
-      return const InfoChip(
+      return InfoChip(
         icon: Icons.medication_liquid_outlined,
-        label: 'Taken • by bottle',
+        label: tr('Taken • by bottle'),
         colors: CameraColors.bottle,
       );
     }
@@ -119,14 +124,14 @@ class ConfirmDoseCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Did you take your ${dose.medicineName}?',
+                      tr('Did you take your {medicine}?', {'medicine': dose.medicineName}),
                       style: const TextStyle(
                           fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.dark),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Your bottle isn\'t sure. Slot ${dose.slotNumber} • '
-                      '${formatDayTime(dose.scheduledAt)}',
+                      tr("Your bottle isn't sure. Slot {slot} • {time}",
+                          {'slot': dose.slotNumber, 'time': formatDayTime(dose.scheduledAt)}),
                       style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
                     ),
                   ],
@@ -147,7 +152,7 @@ class ConfirmDoseCard extends StatelessWidget {
                           child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                         )
                       : const Icon(Icons.check_circle_outline),
-                  label: const Text('Yes, I took it'),
+                  label: Text(tr('Yes, I took it')),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
@@ -164,7 +169,7 @@ class ConfirmDoseCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 18),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                child: const Text('No'),
+                child: Text(tr('No')),
               ),
             ],
           ),
@@ -174,7 +179,7 @@ class ConfirmDoseCard extends StatelessWidget {
               child: TextButton.icon(
                 onPressed: onSeePhoto,
                 icon: const Icon(Icons.photo_outlined, size: 18),
-                label: const Text('See photo'),
+                label: Text(tr('See photo')),
               ),
             ),
         ],
@@ -192,16 +197,17 @@ Future<bool> sendDoseConfirmation(BuildContext context, String doseId, {required
       showInfo(
         context,
         taken
-            ? 'Thanks! ${dose.medicineName} is recorded as taken.'
+            ? tr('Thanks! {medicine} is recorded as taken.', {'medicine': dose.medicineName})
             : dose.isPending
-                ? 'OK. ${dose.medicineName} is still due: take it when you can.'
-                : 'OK. ${dose.medicineName} is recorded as missed.',
+                ? tr('OK. {medicine} is still due: take it when you can.',
+                    {'medicine': dose.medicineName})
+                : tr('OK. {medicine} is recorded as missed.', {'medicine': dose.medicineName}),
       );
     }
     return true;
   } on ApiException catch (e) {
     if (e.code == 'DOSE_CONFIRMATION_NOT_NEEDED') {
-      if (context.mounted) showInfo(context, 'This dose was already answered.');
+      if (context.mounted) showInfo(context, tr('This dose was already answered.'));
       return true;
     }
     if (context.mounted) showError(context, e);
@@ -215,19 +221,19 @@ Future<bool> sendDoseConfirmation(BuildContext context, String doseId, {required
 /// A dialog asking "Did you take your `<medicine>`?". Returns the answer, or
 /// null when the patient closes it.
 Future<bool?> askDidYouTake(BuildContext context, String? medicineName) {
-  final medicine = medicineName ?? 'medicine';
+  final medicine = medicineName ?? tr('medicine');
   return showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       icon: Icon(Icons.help_outline, color: CameraColors.confirm.$2, size: 36),
-      title: Text('Did you take your $medicine?'),
-      content: const Text(
-        'Your bottle saw the drawer open but isn\'t sure the pill was taken.',
+      title: Text(tr('Did you take your {medicine}?', {'medicine': medicine})),
+      content: Text(
+        tr('Your bottle saw the drawer open but isn\'t sure the pill was taken.'),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Later')),
-        OutlinedButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('No')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Yes, I took it')),
+        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Later'))),
+        OutlinedButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('No'))),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Yes, I took it'))),
       ],
     ),
   );
@@ -256,8 +262,8 @@ class RefillGuide extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Filling the drawer',
+          Text(
+            tr('Filling the drawer'),
             style: TextStyle(fontWeight: FontWeight.bold, color: AppColors.dark, fontSize: 13),
           ),
           const SizedBox(height: 6),
@@ -270,7 +276,7 @@ class RefillGuide extends StatelessWidget {
                   Icon(icon, size: 17, color: AppColors.primary),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(text, style: const TextStyle(fontSize: 12.5, color: AppColors.dark)),
+                    child: Text(tr(text), style: const TextStyle(fontSize: 12.5, color: AppColors.dark)),
                   ),
                 ],
               ),
@@ -292,7 +298,7 @@ Future<void> showSlotCounts(
   return showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
-      title: Text('$bottleName now'),
+      title: Text(tr('{bottle} now', {'bottle': bottleName})),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -313,8 +319,8 @@ Future<void> showSlotCounts(
                   Expanded(
                     child: Text(
                       slot.isEmpty
-                          ? 'Empty'
-                          : '${slot.medicineName ?? 'Medicine'} • ${slot.pillsRemaining} pills',
+                          ? tr('Empty')
+                          : '${slot.medicineName ?? tr('Medicine')} • ${trCount(slot.pillsRemaining, '{n} pill', '{n} pills')}',
                       style: TextStyle(color: slot.isEmpty ? AppColors.textGrey : AppColors.dark),
                     ),
                   ),
@@ -324,14 +330,14 @@ Future<void> showSlotCounts(
           const SizedBox(height: 10),
           Text(
             cameraOn
-                ? 'Close the drawer fully. The camera then counts the pills and corrects these numbers.'
-                : 'Close the drawer fully.',
+                ? tr('Close the drawer fully. The camera then counts the pills and corrects these numbers.')
+                : tr('Close the drawer fully.'),
             style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
           ),
         ],
       ),
       actions: [
-        FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+        FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK'))),
       ],
     ),
   );
@@ -339,17 +345,18 @@ Future<void> showSlotCounts(
 
 /// "bubbles up" / "foil up" / ... for a strip side.
 String stripSideLabel(String side) => switch (side) {
-      StripSide.front => 'bubbles up',
-      StripSide.back => 'foil up',
-      StripSide.mixed => 'partly turned over',
-      _ => 'no strip seen',
+      StripSide.front => tr('bubbles up'),
+      StripSide.back => tr('foil up'),
+      StripSide.mixed => tr('partly turned over'),
+      _ => tr('no strip seen'),
     };
 
 /// "Slot 1 · 9 pills left · bubbles up", or "Slot 1 · unreadable".
 String readingLabel(PhotoReading r) {
-  if (!r.isReadable) return 'Slot ${r.slotNumber} · unreadable';
-  final pills = r.pillsLeft == 1 ? '1 pill left' : '${r.pillsLeft} pills left';
-  return 'Slot ${r.slotNumber} · $pills · ${stripSideLabel(r.stripSide)}';
+  final slot = tr('Slot {slot}', {'slot': r.slotNumber});
+  if (!r.isReadable) return '$slot · ${tr('unreadable')}';
+  final pills = trCount(r.pillsLeft ?? 0, '{n} pill left', '{n} pills left');
+  return '$slot · $pills · ${stripSideLabel(r.stripSide)}';
 }
 
 /// The camera state of one bottle, as the app can know it.
@@ -362,7 +369,7 @@ CameraState cameraStateFor(AppUser? user, Device device) {
 }
 
 String cameraStateLabel(CameraState state) => switch (state) {
-      CameraState.noConsent => 'Turn on photo consent to use the camera',
-      CameraState.offForBottle => 'Camera off for this bottle',
-      CameraState.on => 'Camera on',
+      CameraState.noConsent => tr('Turn on photo consent to use the camera'),
+      CameraState.offForBottle => tr('Camera off for this bottle'),
+      CameraState.on => tr('Camera on'),
     };

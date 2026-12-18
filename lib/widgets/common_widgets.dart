@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import 'animated_medicue_logo.dart';
+import '../l10n/tr.dart';
 
 // COLORS
 
@@ -17,10 +18,10 @@ class AppColors {
 
 // MEDICUE LOGO
 
-class DoseLogo extends StatelessWidget {
+class MediCueLogo extends StatelessWidget {
   final double height;
 
-  const DoseLogo({
+  const MediCueLogo({
     super.key,
     this.height = 120,
   });
@@ -113,7 +114,7 @@ class CustomTextField extends StatelessWidget {
       keyboardType: keyboardType,
       validator: validator,
       decoration: InputDecoration(
-        hintText: hint,
+        hintText: tr(hint),
         hintStyle: const TextStyle(
           fontSize: 13,
           color: AppColors.textGrey,
@@ -164,7 +165,7 @@ class FieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(
-      text,
+      tr(text),
       style: const TextStyle(
         color: AppColors.dark,
         fontWeight: FontWeight.w600,
@@ -178,11 +179,11 @@ class FieldLabel extends StatelessWidget {
 
 String? passwordValidator(String? value) {
   if (value == null || value.length < 8) {
-    return 'Password must be at least 8 characters';
+    return tr('Password must be at least 8 characters');
   }
   // bcrypt uses only the first 72 bytes; Arabic letters take 2 bytes each.
   if (utf8.encode(value).length > 72) {
-    return 'Password is too long';
+    return tr('Password is too long');
   }
   return null;
 }
@@ -191,13 +192,13 @@ String? passwordValidator(String? value) {
 
 String? emailValidator(String? value) {
   if (value == null || value.trim().isEmpty) {
-    return 'Please enter your email';
+    return tr('Please enter your email');
   }
 
   if (!RegExp(
     r'^[^@]+@[^@]+\.[^@]+$',
   ).hasMatch(value.trim())) {
-    return 'Please enter a valid email';
+    return tr('Please enter a valid email');
   }
 
   return null;
