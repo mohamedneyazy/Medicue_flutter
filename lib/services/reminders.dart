@@ -158,6 +158,12 @@ abstract class PhoneReminders {
   /// Removes every reminder (log out, account deleted).
   Future<void> clear();
 
+  /// Takes every dose reminder off the phone right now: the ones waiting, the
+  /// ones already showing, and any snooze copy. Unlike [sync] this needs no
+  /// server, so it is what to call when a reminder must stop naming the
+  /// medicine whether or not the phone can reach the network.
+  Future<void> clearDoseReminders();
+
   /// Asks for permission to notify. True if allowed.
   Future<bool> requestPermission();
 
@@ -182,6 +188,8 @@ class NoPhoneReminders implements PhoneReminders {
   Future<void> doseRecorded(Dose dose) async {}
   @override
   Future<void> clear() async {}
+  @override
+  Future<void> clearDoseReminders() async {}
   @override
   Future<bool> requestPermission() async => false;
   @override
@@ -411,6 +419,24 @@ class LocalPhoneReminders implements PhoneReminders {
   Future<void> requestExactTimes() async {
     await _init();
     await _android?.requestExactAlarmsPermission();
+  }
+
+  @override
+  Future<void> clearDoseReminders() async {
+    try {
+      await _init();
+      // Showing on the lock screen right now, so cancelling the pending ones is
+      // not enough.
+      for (final shown in await _plugin.getActiveNotifications()) {
+        final id = shown.id;
+        if (id != null && (id >= PhoneReminders.firstDoseId || id == PhoneReminders.snoozeId)) {
+          await _plugin.cancel(id: id);
+        }
+      }
+      // A snooze carries a copy of the words it was snoozed from.
+      await _plugin.cancel(id: PhoneReminders.snoozeId);
+      await _cancelDoseReminders();
+    } catch (_) {}
   }
 
   @override

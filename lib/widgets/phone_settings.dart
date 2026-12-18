@@ -58,7 +58,12 @@ class _PhoneSettingsCardState extends State<PhoneSettingsCard> {
 
   Future<void> _setReminderNames(bool on) async {
     await appPrefs.setReminderNames(on);
-    // Reminders already on the phone keep their old words until they are set again.
+    // Turning it off: take the named reminders off the phone first. Scheduling
+    // them again needs the server, and if that cannot be reached the ones
+    // already waiting would keep showing the medicine after the patient asked
+    // them not to. Without reminders until the next sync is the safe way to
+    // fail; with the name still on the lock screen is not.
+    if (!on) await session.reminders.clearDoseReminders();
     session.syncReminders();
     if (mounted) {
       showInfo(
