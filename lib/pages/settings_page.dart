@@ -63,7 +63,13 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> load() async {
-    setState(() => error = null);
+    // Back to loading while nothing has ever arrived: otherwise "Try again"
+    // renders the hard-coded defaults as if they were this patient's settings,
+    // and the Save bar stays hidden, so anything they change is dropped.
+    setState(() {
+      error = null;
+      loading = saved == null;
+    });
     try {
       final s = await session.api.settings();
       if (!mounted) return;

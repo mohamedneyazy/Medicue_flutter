@@ -388,9 +388,9 @@ class _MedicineDetailsPageState extends State<MedicineDetailsPage> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      m == null || m.total == 0
+                      m == null || m.total - m.pending == 0
                           ? tr('No finished doses yet.')
-                          : tr('{taken} of {total} doses taken', {'taken': m.taken + m.late, 'total': m.total}) +
+                          : tr('{taken} of {total} doses taken', {'taken': m.taken + m.late, 'total': m.total - m.pending}) +
                               (m.missed > 0 ? ' • ${tr('{n} missed', {'n': m.missed})}' : ''),
                       style: const TextStyle(fontSize: 13, color: AppColors.textGrey),
                     ),
@@ -458,7 +458,7 @@ class _MedicineDetailsPageState extends State<MedicineDetailsPage> {
   Widget _scheduleCard(Schedule s) {
     final working = busy.contains(s.id);
     final ended = s.hasEnded;
-    final state = !s.isActive ? 'Paused' : (ended ? tr('Course ended') : tr('Active'));
+    final state = !s.isActive ? tr('Paused') : (ended ? tr('Course ended') : tr('Active'));
     final stateColor = !s.isActive || ended ? AppColors.textGrey : const Color(0xFF239B68);
     final place = slotsById[s.slotId];
     return CardBox(
@@ -470,9 +470,15 @@ class _MedicineDetailsPageState extends State<MedicineDetailsPage> {
             children: [
               Icon(Icons.circle, size: 9, color: stateColor),
               const SizedBox(width: 6),
-              Text(
-                state,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: stateColor),
+              // Shrinks too: on a narrow screen a long status ("Course ended",
+              // or its Arabic) pushed the three-dot menu off the right edge.
+              Flexible(
+                child: Text(
+                  state,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: stateColor),
+                ),
               ),
               if (place != null) ...[
                 const Text('  •  ', style: TextStyle(fontSize: 12, color: AppColors.textGrey)),
@@ -617,7 +623,11 @@ class _EditMedicineSheetState extends State<_EditMedicineSheet> {
       padding: EdgeInsets.fromLTRB(22, 0, 22, 22 + MediaQuery.of(context).viewInsets.bottom),
       child: Form(
         key: formKey,
-        child: Column(
+        // Scrolls, or the keyboard pushes Save off the bottom and the edit
+        // cannot be saved at all: worst at the larger text sizes, which are
+        // exactly the ones a patient who needs them is using.
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -687,6 +697,7 @@ class _EditMedicineSheetState extends State<_EditMedicineSheet> {
               ),
             ),
           ],
+          ),
         ),
       ),
     );

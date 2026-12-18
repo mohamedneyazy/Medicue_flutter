@@ -459,7 +459,7 @@ Future<ScheduleDraft?> showScheduleSheet(
                             }
                             Navigator.pop(ctx, draft);
                           },
-                          child: Text(action),
+                          child: Text(tr(action)),
                         ),
                       ),
                     ],

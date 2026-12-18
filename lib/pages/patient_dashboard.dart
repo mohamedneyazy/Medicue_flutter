@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models/models.dart';
@@ -31,7 +33,7 @@ class PatientDashboard extends StatefulWidget {
   State<PatientDashboard> createState() => _PatientDashboardState();
 }
 
-class _PatientDashboardState extends State<PatientDashboard> {
+class _PatientDashboardState extends State<PatientDashboard> with WidgetsBindingObserver {
   int selectedIndex = 0;
 
   // Data from the backend
@@ -52,15 +54,34 @@ class _PatientDashboardState extends State<PatientDashboard> {
   int reloads = 0;
   bool showStopped = false;
 
+  /// Keeps "In 5 min" and "Due now" honest while the screen is open.
+  Timer? _tick;
+
   @override
   void initState() {
     super.initState();
     loadAll();
     session.push?.received.addListener(loadAll); // a push arrived: refresh
+    WidgetsBinding.instance.addObserver(this);
+    // The next-dose card counts down in words worked out at build time, so
+    // without this it stays at "In 5 min" until something else rebuilds.
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Coming back after the phone was locked: the doses, the counts and the
+    // countdown are all as old as the moment it was locked. A patient reading
+    // "In 5 min" an hour later can take a dose the bottle already recorded.
+    if (state == AppLifecycleState.resumed) loadAll();
   }
 
   @override
   void dispose() {
+    _tick?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     session.push?.received.removeListener(loadAll);
     super.dispose();
   }
@@ -420,27 +441,17 @@ class _PatientDashboardState extends State<PatientDashboard> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          children: [
-            Container(
-              width: 45,
-              height: 45,
-              decoration: BoxDecoration(
-                color: AppColors.lightBlue,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Icon(
-                Icons.medical_services_outlined,
-                color: AppColors.primary,
-                size: 26,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text(
-              tr('MediCue'),
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppColors.dark),
-            ),
-          ],
+        // The logo carries the name, so it replaces the old icon and "MediCue"
+        // text. Flexible, or at the larger text sizes the row ran off the edge
+        // of a small screen and took the notification bell with it.
+        Flexible(
+          child: Image.asset(
+            'assets/images/medicue_logo.png',
+            height: 42,
+            fit: BoxFit.contain,
+            alignment: AlignmentDirectional.centerStart,
+            semanticLabel: tr('MediCue'),
+          ),
         ),
         IconButton(
           tooltip: tr('Notifications'),
@@ -492,7 +503,8 @@ class _PatientDashboardState extends State<PatientDashboard> {
                 ),
               ),
               if (days > 0)
-                Container(
+                Flexible(
+                  child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.2),
@@ -500,12 +512,15 @@ class _PatientDashboardState extends State<PatientDashboard> {
                   ),
                   child: Text(
                     tr('🔥 {days}-day streak', {'days': days}),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                ),
                 ),
             ],
           ),

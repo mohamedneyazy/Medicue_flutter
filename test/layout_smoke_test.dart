@@ -14,6 +14,9 @@ import 'package:mediguard/pages/medicine_details_page.dart';
 import 'package:mediguard/pages/patient_dashboard.dart';
 import 'package:mediguard/pages/settings_page.dart';
 import 'package:mediguard/services/app_session.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:mediguard/main.dart' show supportedLocales;
+import 'package:mediguard/services/app_prefs.dart';
 import 'package:mediguard/theme/app_theme.dart';
 
 // Every main screen on a small phone (360 x 740) with realistic data:
@@ -217,12 +220,66 @@ void main() {
     );
   });
 
-  Future<void> show(WidgetTester tester, Widget page, {int role = 1}) async {
-    await tester.binding.setSurfaceSize(const Size(360, 740));
+  Future<void> show(
+    WidgetTester tester,
+    Widget page, {
+    int role = 1,
+    Size size = const Size(360, 740),
+    double textScale = 1.0,
+    String language = 'en',
+  }) async {
+    await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
+    await appPrefs.setLanguage(language);
+    addTearDown(() => appPrefs.setLanguage('en'));
     session.updateUser(user(role));
-    await tester.pumpWidget(MaterialApp(theme: buildAppTheme(), home: page));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildAppTheme(),
+        locale: Locale(language),
+        supportedLocales: supportedLocales,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) => MediaQuery.withClampedTextScaling(
+          minScaleFactor: textScale,
+          maxScaleFactor: textScale,
+          child: child!,
+        ),
+        home: page,
+      ),
+    );
     await tester.pumpAndSettle();
+  }
+
+  // The screens that broke before were all the same shape: a row whose label
+  // could not shrink. Nothing showed at 360 dp and normal text, which is all
+  // the tests above use, so check the small screen and the big text as well.
+  // Arabic is in here because its words are longer in several places.
+  for (final size in [const Size(320, 740), const Size(360, 740)]) {
+    for (final scale in [1.0, 1.3]) {
+      for (final language in ['en', 'ar']) {
+        final name = '${size.width.round()} dp, text x$scale, $language';
+
+        testWidgets('patient dashboard fits: $name', (tester) async {
+          await show(
+            tester,
+            const PatientDashboard(),
+            size: size,
+            textScale: scale,
+            language: language,
+          );
+        });
+
+        testWidgets('medicine details fits: $name', (tester) async {
+          await show(
+            tester,
+            MedicineDetailsPage(medicine: Medicine.fromJson(medicines[0])),
+            size: size,
+            textScale: scale,
+            language: language,
+          );
+        });
+      }
+    }
   }
 
   testWidgets('patient dashboard, all four tabs', (tester) async {

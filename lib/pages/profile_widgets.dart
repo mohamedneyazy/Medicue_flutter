@@ -265,7 +265,11 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
       padding: EdgeInsets.fromLTRB(22, 0, 22, 22 + MediaQuery.of(context).viewInsets.bottom),
       child: Form(
         key: formKey,
-        child: Column(
+        // Scrolls, or the keyboard pushes Save off the bottom and the edit
+        // cannot be saved at all: worst at the larger text sizes, which are
+        // exactly the ones a patient who needs them is using.
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -308,6 +312,7 @@ class _PersonalInfoSheetState extends State<_PersonalInfoSheet> {
             const SizedBox(height: 20),
             PrimaryButton(text: tr('Save'), onPressed: save, loading: saving),
           ],
+          ),
         ),
       ),
     );

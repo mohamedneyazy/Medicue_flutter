@@ -484,6 +484,7 @@ const Map<String, String> arabicStrings = {
   'This refresh token was already used. Please log in again.': 'برجاء تسجيل الدخول مرة أخرى.',
   'This week': 'هذا الأسبوع',
   'Thu': 'الخميس',
+  'days': 'أيام',
   'Time for your medicine': 'موعد دوائك',
   'Open MediCue to see which one.': 'افتح MediCue لمعرفة أي دواء.',
   'Show the medicine name': 'إظهار اسم الدواء',
