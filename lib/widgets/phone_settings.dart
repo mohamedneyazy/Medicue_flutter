@@ -56,6 +56,20 @@ class _PhoneSettingsCardState extends State<PhoneSettingsCard> {
     }
   }
 
+  Future<void> _setReminderNames(bool on) async {
+    await appPrefs.setReminderNames(on);
+    // Reminders already on the phone keep their old words until they are set again.
+    session.syncReminders();
+    if (mounted) {
+      showInfo(
+        context,
+        on
+            ? tr('Reminders will name the medicine.')
+            : tr('Reminders will not name the medicine.'),
+      );
+    }
+  }
+
   static const _titleStyle = TextStyle(fontWeight: FontWeight.w600, color: AppColors.dark);
   static const _helpStyle = TextStyle(fontSize: 12, color: AppColors.textGrey);
 
@@ -138,6 +152,21 @@ class _PhoneSettingsCardState extends State<PhoneSettingsCard> {
             onChanged: _setReminders,
           ),
           if (appPrefs.phoneReminders) ...[
+            SwitchListTile(
+              key: const Key('reminder-names-switch'),
+              contentPadding: EdgeInsets.zero,
+              secondary: const IconTile(Icons.visibility_outlined),
+              title: Text(tr('Show the medicine name'), style: _titleStyle),
+              subtitle: Text(
+                tr(
+                  'A reminder can be read on the lock screen. Turn this off and it says '
+                  'only that a dose is due.',
+                ),
+                style: _helpStyle,
+              ),
+              value: appPrefs.reminderNames,
+              onChanged: _setReminderNames,
+            ),
             if (exactAllowed == false)
               Padding(
                 padding: const EdgeInsets.only(top: 6),

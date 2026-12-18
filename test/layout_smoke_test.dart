@@ -258,8 +258,15 @@ void main() {
 
   testWidgets('settings', (tester) async {
     await show(tester, const SettingsPage());
+    // The page is longer than the screen, so scroll to the snooze value.
+    await tester.scrollUntilVisible(
+      find.text('1 h 30 min'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('1 h 30 min'), findsOneWidget);
   });
+
 
   testWidgets('caregiver dashboard, patient tabs and profile', (tester) async {
     await show(tester, const CaregiverDashboard(), role: 2);

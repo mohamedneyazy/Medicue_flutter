@@ -11,6 +11,7 @@ class AppPrefs extends ChangeNotifier {
   static const _kLanguage = 'language';
   static const _kTextScale = 'text_scale';
   static const _kReminders = 'phone_reminders';
+  static const _kReminderNames = 'reminder_names';
 
   /// The text sizes offered in Settings (on top of the phone's own setting).
   static const textScales = <double>[1.0, 1.15, 1.3];
@@ -18,6 +19,7 @@ class AppPrefs extends ChangeNotifier {
   String _language = 'en';
   double _textScale = 1.0;
   bool _phoneReminders = true;
+  bool _reminderNames = true;
   SharedPreferences? _store;
 
   /// 'en' or 'ar'.
@@ -28,6 +30,11 @@ class AppPrefs extends ChangeNotifier {
   /// 1.0 normal, 1.15 large, 1.3 extra large.
   double get textScale => _textScale;
   bool get phoneReminders => _phoneReminders;
+
+  /// Whether a reminder says which medicine it is for. On by default, because
+  /// that is what makes a reminder useful. Off puts nothing on the lock screen
+  /// but "Time for your medicine", for a phone other people can see.
+  bool get reminderNames => _reminderNames;
 
   Future<void> load() async {
     // Month and day names for both languages, before the first DateFormat.
@@ -45,6 +52,7 @@ class AppPrefs extends ChangeNotifier {
       final scale = store.getDouble(_kTextScale);
       if (scale != null && textScales.contains(scale)) _textScale = scale;
       _phoneReminders = store.getBool(_kReminders) ?? true;
+      _reminderNames = store.getBool(_kReminderNames) ?? true;
     } catch (_) {
       // No storage (e.g. some test hosts): keep the defaults.
     }
@@ -70,6 +78,14 @@ class AppPrefs extends ChangeNotifier {
     _phoneReminders = on;
     notifyListeners();
     await _store?.setBool(_kReminders, on);
+  }
+
+  /// Reminders already on the phone keep the words they were scheduled with,
+  /// so whoever changes this has to schedule them again (syncReminders).
+  Future<void> setReminderNames(bool on) async {
+    _reminderNames = on;
+    notifyListeners();
+    await _store?.setBool(_kReminderNames, on);
   }
 }
 

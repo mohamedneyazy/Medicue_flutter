@@ -25,9 +25,15 @@ class PlannedReminder {
     this.slotNumber,
   });
 
-  String get title => tr('Time for {medicine}', {'medicine': medicineName});
+  /// A reminder shows on the lock screen, where anyone nearby can read it, so
+  /// naming the medicine is the patient's choice (Settings). Off, it says only
+  /// that something is due; the app itself shows which when they open it.
+  String get title => appPrefs.reminderNames
+      ? tr('Time for {medicine}', {'medicine': medicineName})
+      : tr('Time for your medicine');
 
   String get body {
+    if (!appPrefs.reminderNames) return tr('Open MediCue to see which one.');
     final pills = trCount(pillsPerDose, '{n} pill', '{n} pills');
     return slotNumber == null
         ? tr('Take {pills} now.', {'pills': pills})
