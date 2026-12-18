@@ -166,20 +166,24 @@ class _SettingsPageState extends State<SettingsPage> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(title: Text(tr('Settings'))),
-      bottomNavigationBar: AnimatedSlide(
-        offset: dirty ? Offset.zero : const Offset(0, 1.2),
+      // Sliding the button away would leave its height reserved: an empty strip
+      // at the bottom, with the page squeezed above it. Collapse the height too.
+      bottomNavigationBar: AnimatedSize(
         duration: const Duration(milliseconds: 280),
         curve: Curves.easeOutCubic,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-            child: PrimaryButton(
-              text: tr('Save changes'),
-              onPressed: save,
-              loading: saving,
-            ),
-          ),
-        ),
+        alignment: Alignment.topCenter,
+        child: dirty
+            ? SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: PrimaryButton(
+                    text: tr('Save changes'),
+                    onPressed: save,
+                    loading: saving,
+                  ),
+                ),
+              )
+            : const SizedBox(width: double.infinity),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 6, 20, 30),

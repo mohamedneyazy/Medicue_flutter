@@ -268,6 +268,22 @@ void main() {
   });
 
 
+  testWidgets('settings keeps no empty strip where the save button would be', (tester) async {
+    await show(tester, const SettingsPage());
+
+    // Nothing has been changed yet, so there is nothing to save. Sliding the
+    // button out of sight used to leave its height behind: a dead strip at the
+    // bottom with the page squeezed and clipped above it.
+    final bar = tester.getSize(
+      find.descendant(
+        of: find.byType(Scaffold),
+        matching: find.byType(AnimatedSize),
+      ),
+    );
+
+    expect(bar.height, 0, reason: 'the save bar must take no room until there is something to save');
+  });
+
   testWidgets('caregiver dashboard, patient tabs and profile', (tester) async {
     await show(tester, const CaregiverDashboard(), role: 2);
     await tester.tap(find.text('Rana Ali Hassan'));
