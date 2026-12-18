@@ -23,6 +23,14 @@ dependencies:
   shared_preferences: ^2.5.5
   flutter_localizations:
     sdk: flutter
+  pdf: ^3.12.0
+  printing: ^5.14.3
+
+# image 4.11.0 declares archive ^4.0.9 but calls ZLibDecoder.decodeLazy, which that
+# version does not have, so anything touching the PDF code fails to compile. Pinned
+# until the two agree again upstream.
+dependency_overrides:
+  image: 4.5.4
 
 dev_dependencies:
   flutter_test:

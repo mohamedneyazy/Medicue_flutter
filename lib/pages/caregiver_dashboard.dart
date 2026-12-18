@@ -11,6 +11,7 @@ import '../widgets/common_widgets.dart';
 import '../widgets/dose_tile.dart';
 import '../widgets/states.dart';
 import '../widgets/ui_helpers.dart';
+import 'report_page.dart';
 import 'dose_history_page.dart';
 import 'notifications_page.dart';
 import 'patient_dashboard.dart' show AdherenceCard;
@@ -509,6 +510,25 @@ class _PatientDetailPageState extends State<PatientDetailPage> {
         backgroundColor: AppColors.background,
         appBar: AppBar(
           title: Text(patient.fullName),
+          actions: [
+            IconButton(
+              tooltip: tr('Report'),
+              icon: const Icon(Icons.description_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ReportPage(
+                    patientName: patient.fullName,
+                    madeBy: session.user?.fullName,
+                    loadDoses: (from, to) =>
+                        session.api.patientDoses(patient.id, from: from, to: to),
+                    loadAdherence: (from, to) =>
+                        session.api.patientAdherence(patient.id, from: from, to: to),
+                  ),
+                ),
+              ),
+            ),
+          ],
           bottom: TabBar(
             labelColor: AppColors.primary,
             unselectedLabelColor: AppColors.textGrey,

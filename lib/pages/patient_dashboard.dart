@@ -21,6 +21,7 @@ import 'dose_history_page.dart';
 import 'dose_photos_page.dart';
 import 'medicine_details_page.dart';
 import 'notifications_page.dart';
+import 'report_page.dart';
 import 'privacy_camera_page.dart';
 import 'profile_widgets.dart';
 import 'settings_page.dart';
@@ -1060,6 +1061,17 @@ class _PatientDashboardState extends State<PatientDashboard> with WidgetsBinding
         () => openPage(const DevicesPage()),
       ),
       ProfileOption(Icons.people_outline, 'My Caregivers', () => openPage(const CaregiversPage())),
+      ProfileOption(
+        Icons.description_outlined,
+        'Report for my doctor',
+        () => openPage(
+          ReportPage(
+            patientName: session.user?.fullName ?? '',
+            loadDoses: (from, to) => session.api.doses(from: from, to: to),
+            loadAdherence: (from, to) => session.api.adherence(from: from, to: to),
+          ),
+        ),
+      ),
       ProfileOption(
         Icons.translate_rounded,
         'Language and text size',
