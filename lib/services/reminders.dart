@@ -7,6 +7,7 @@ import '../api/medicue_api.dart';
 import '../l10n/tr.dart';
 import '../models/models.dart';
 import 'app_prefs.dart';
+import 'local_notifications.dart';
 
 /// One phone notification for a dose.
 class PlannedReminder {
@@ -218,8 +219,8 @@ void onReminderAction(NotificationResponse response) {
 
 Future<void> _snooze(String? payload) async {
   ensureTimeZones();
-  final plugin = FlutterLocalNotificationsPlugin();
-  await plugin.initialize(settings: _initSettings());
+  await startLocalNotifications(iosCategories: _iosCategories(), background: onReminderAction);
+  final plugin = localNotifications;
   final lines = (payload ?? '').split('\n');
   await plugin.zonedSchedule(
     id: PhoneReminders.snoozeId,
@@ -234,29 +235,22 @@ Future<void> _snooze(String? payload) async {
   );
 }
 
-InitializationSettings _initSettings() => InitializationSettings(
-  android: const AndroidInitializationSettings('@mipmap/ic_launcher'),
-  iOS: DarwinInitializationSettings(
-    requestAlertPermission: false,
-    requestBadgePermission: false,
-    requestSoundPermission: false,
-    notificationCategories: [
-      DarwinNotificationCategory(
-        _category,
-        actions: [
-          DarwinNotificationAction.plain(
-            _snoozeAction,
-            tr('Snooze {n} min', {'n': PhoneReminders.snoozeMinutes}),
-          ),
-        ],
+List<DarwinNotificationCategory> _iosCategories() => [
+  DarwinNotificationCategory(
+    _category,
+    actions: [
+      DarwinNotificationAction.plain(
+        _snoozeAction,
+        tr('Snooze {n} min', {'n': PhoneReminders.snoozeMinutes}),
       ),
     ],
   ),
-);
+];
 
 /// Local notifications on Android and iOS.
 class LocalPhoneReminders implements PhoneReminders {
-  final FlutterLocalNotificationsPlugin _plugin = FlutterLocalNotificationsPlugin();
+  // Shared with pushes: one setup, one tap handler (local_notifications.dart).
+  FlutterLocalNotificationsPlugin get _plugin => localNotifications;
   bool _ready = false;
   Future<void>? _running;
 
@@ -268,11 +262,8 @@ class LocalPhoneReminders implements PhoneReminders {
   Future<void> _init() async {
     if (_ready) return;
     ensureTimeZones();
-    await _plugin.initialize(
-      settings: _initSettings(),
-      onDidReceiveNotificationResponse: onReminderAction,
-      onDidReceiveBackgroundNotificationResponse: onReminderAction,
-    );
+    await startLocalNotifications(iosCategories: _iosCategories(), background: onReminderAction);
+    addNotificationTapHandler(onReminderAction);
     _ready = true;
   }
 

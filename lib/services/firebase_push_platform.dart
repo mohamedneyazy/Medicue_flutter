@@ -7,6 +7,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import 'local_notifications.dart';
 import 'push_notifications.dart';
 
 /// [PushPlatform] on a real phone: Firebase Cloud Messaging for the pushes,
@@ -25,8 +26,8 @@ class FirebasePushPlatform implements PushPlatform {
     importance: Importance.high,
   );
 
-  final FlutterLocalNotificationsPlugin _local =
-      FlutterLocalNotificationsPlugin();
+  // Shared with dose reminders: one setup, one tap handler (local_notifications.dart).
+  FlutterLocalNotificationsPlugin get _local => localNotifications;
   final StreamController<PushMessage> _taps =
       StreamController<PushMessage>.broadcast();
   FirebaseMessaging? _messaging;
@@ -59,21 +60,8 @@ class FirebasePushPlatform implements PushPlatform {
     }
     _messaging = FirebaseMessaging.instance;
 
-    await _local.initialize(
-      settings: const InitializationSettings(
-        android: AndroidInitializationSettings('@drawable/ic_notification'),
-        // Firebase asks for permission (requestPermission below), not this plugin.
-        iOS: DarwinInitializationSettings(
-          requestAlertPermission: false,
-          requestBadgePermission: false,
-          requestSoundPermission: false,
-        ),
-      ),
-      onDidReceiveNotificationResponse: (response) {
-        final message = _fromPayload(response.payload);
-        if (message != null) _taps.add(message);
-      },
-    );
+    await startLocalNotifications();
+    addNotificationTapHandler(_onLocalTap);
     await _local
         .resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin
@@ -168,6 +156,13 @@ class FirebasePushPlatform implements PushPlatform {
     body: remote.notification?.body,
     data: remote.data.map((key, value) => MapEntry(key, '$value')),
   );
+
+  /// A notification this app showed itself was tapped. Dose reminders share the plugin,
+  /// so their taps arrive here too: those carry no push payload and are ignored.
+  void _onLocalTap(NotificationResponse response) {
+    final message = _fromPayload(response.payload);
+    if (message != null) _taps.add(message);
+  }
 
   static PushMessage? _fromPayload(String? payload) {
     if (payload == null || payload.isEmpty) return null;
