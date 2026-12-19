@@ -57,6 +57,19 @@ String formatDate(DateTime day) => dateFormat('d MMM yyyy').format(day);
 /// Local midnight of [d].
 DateTime dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
+/// [n] calendar days before [d], at local midnight.
+///
+/// Not `subtract(Duration(days: n))`: a Duration is an exact number of hours, so
+/// across a daylight-saving change it lands at 23:00 or 01:00 instead of
+/// midnight. Day totals are keyed by midnight, so such a day is never found —
+/// which is how a streak used to stop and a day of the week strip go blank for
+/// a few days after each clock change.
+DateTime daysBack(DateTime d, int n) => DateTime(d.year, d.month, d.day - n);
+
+/// Whole days from [start] to [end], both counted, safe across a clock change.
+int calendarDays(DateTime start, DateTime end) =>
+    (dateOnly(end).difference(dateOnly(start)).inHours / 24).round() + 1;
+
 /// Shown wherever the app shows information about a medicine.
 const medicalDisclaimer =
     'General information only, not medical advice. Always follow your doctor\'s or '

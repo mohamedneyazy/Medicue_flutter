@@ -1,4 +1,5 @@
 import '../models/models.dart';
+import '../widgets/ui_helpers.dart';
 
 /// Weekly adherence and streaks, worked out from a list of doses (the last 30
 /// days or so). Days are the phone's local days.
@@ -48,7 +49,7 @@ class AdherenceStats {
     (int taken, int finished, int missed) week(int fromBack, int toBack) {
       var taken = 0, finished = 0, missed = 0;
       for (var back = fromBack; back <= toBack; back++) {
-        for (final d in byDay[today.subtract(Duration(days: back))] ?? const <Dose>[]) {
+        for (final d in byDay[daysBack(today, back)] ?? const <Dose>[]) {
           if (d.isPending) continue;
           finished++;
           if (d.isDone) taken++;
@@ -76,7 +77,7 @@ class AdherenceStats {
     var streak = 0;
     if (good(today) == true) streak++;
     for (var back = 1; back <= 60; back++) {
-      if (good(today.subtract(Duration(days: back))) != true) break;
+      if (good(daysBack(today, back)) != true) break;
       streak++;
     }
 

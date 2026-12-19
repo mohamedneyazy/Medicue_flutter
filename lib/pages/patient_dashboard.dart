@@ -586,7 +586,7 @@ class _PatientDashboardState extends State<PatientDashboard> with WidgetsBinding
           children: [
             for (var back = 6; back >= 0; back--)
               () {
-                final day = today.subtract(Duration(days: back));
+                final day = daysBack(today, back);
                 final list = byDay[day] ?? const <Dose>[];
                 final finished = list.where((d) => !d.isPending).toList();
                 final done = finished.where((d) => d.isDone).length;

@@ -101,7 +101,7 @@ class ScheduleDraft {
         }),
     };
     final end = endDate;
-    final days = end == null ? null : end.difference(startDate).inDays + 1;
+    final days = end == null ? null : calendarDays(startDate, end);
     final courseText = end == null
         ? tr('ongoing')
         : tr('for {days}', {'days': trCount(days!, '{n} day', '{n} days')});
@@ -123,7 +123,7 @@ class ScheduleEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = draft;
     final selectedDuration =
-        d.endDate == null ? null : d.endDate!.difference(d.startDate).inDays + 1;
+        d.endDate == null ? null : calendarDays(d.startDate, d.endDate!);
     final presetDuration = _durations.contains(selectedDuration);
 
     Future<void> pickTime(int? index) async {

@@ -566,9 +566,9 @@ class _CourseProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final start = schedule.startDate ?? dateOnly(DateTime.now());
-    final total = schedule.endDate!.difference(start).inDays + 1;
+    final total = calendarDays(start, schedule.endDate!);
     final today = dateOnly(DateTime.now());
-    final day = (today.difference(start).inDays + 1).clamp(0, total);
+    final day = calendarDays(start, today).clamp(0, total);
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: Column(
