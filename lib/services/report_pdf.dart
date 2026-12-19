@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -47,16 +48,26 @@ String reportFileName(ReportData data) {
   return 'medicue-${day.format(data.from)}-to-${day.format(data.to)}.pdf';
 }
 
+/// The report's typeface, loaded from the app's assets the first time one is
+/// made and kept for the rest of the run.
+///
+/// IBM Plex Sans Arabic covers Arabic and Latin in one family, so an Arabic
+/// report and an English one look like the same document. The fonts built into
+/// PDF have no Arabic letters at all and would print empty boxes.
+/// SIL Open Font Licence; see assets/fonts/OFL.txt.
+pw.ThemeData? _theme;
+
+Future<pw.ThemeData> reportTheme() async => _theme ??= pw.ThemeData.withFont(
+  base: pw.Font.ttf(await rootBundle.load('assets/fonts/IBMPlexSansArabic-Regular.ttf')),
+  bold: pw.Font.ttf(await rootBundle.load('assets/fonts/IBMPlexSansArabic-Bold.ttf')),
+);
+
 /// The report as PDF bytes, ready to share or print.
 ///
-/// [arabicFont] is needed for Arabic text: the built-in PDF fonts have no Arabic
-/// letters and would print empty boxes. Null falls back to the built-in fonts,
-/// which is right for English.
-Future<List<int>> buildReportPdf(ReportData data, {pw.Font? arabicFont}) async {
+/// [theme] carries the typeface; it comes from [reportTheme] in the app. Tests
+/// that do not need Arabic letters can leave it out.
+Future<List<int>> buildReportPdf(ReportData data, {pw.ThemeData? theme}) async {
   final doc = pw.Document(title: 'MediCue report');
-  final theme = arabicFont == null
-      ? null
-      : pw.ThemeData.withFont(base: arabicFont, bold: arabicFont);
   final day = DateFormat.yMMMd();
   final dayTime = DateFormat.yMMMd().add_jm();
 

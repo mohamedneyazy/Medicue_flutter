@@ -2,12 +2,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../l10n/tr.dart';
 import '../models/models.dart';
-import '../services/app_prefs.dart';
 import '../services/report_pdf.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/phone_settings.dart' show InfoBanner;
@@ -131,10 +129,7 @@ class _ReportPageState extends State<ReportPage> {
         doses: doses,
         madeBy: widget.madeBy,
       );
-      // The built-in PDF fonts have no Arabic letters, so fetch one that has.
-      // Without it an Arabic report would print empty boxes.
-      final font = appPrefs.isArabic ? await _arabicFont() : null;
-      final bytes = await buildReportPdf(data, arabicFont: font);
+      final bytes = await buildReportPdf(data, theme: await reportTheme());
       await Printing.sharePdf(bytes: Uint8List.fromList(bytes), filename: reportFileName(data));
     } catch (e) {
       if (mounted) {
@@ -142,20 +137,6 @@ class _ReportPageState extends State<ReportPage> {
       }
     } finally {
       if (mounted) setState(() => making = false);
-    }
-  }
-
-  static pw.Font? _cachedArabic;
-
-  /// Google's Noto Sans Arabic, fetched once and kept for the rest of the run.
-  /// Null when it cannot be fetched: an English report still prints correctly,
-  /// and the caller is told rather than handed a page of empty boxes.
-  Future<pw.Font?> _arabicFont() async {
-    if (_cachedArabic != null) return _cachedArabic;
-    try {
-      return _cachedArabic = await PdfGoogleFonts.notoSansArabicRegular();
-    } catch (_) {
-      return null;
     }
   }
 

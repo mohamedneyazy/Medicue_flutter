@@ -52,3 +52,8 @@ flutter:
     - assets/images/medicue_capsule.png
     - assets/images/medicue_cue_sparks.png
     - assets/images/medicue_swoosh.png
+    # One family for the whole PDF report, Arabic and English alike: the built-in
+    # PDF fonts have no Arabic letters and print empty boxes. SIL Open Font
+    # Licence, see assets/fonts/OFL.txt.
+    - assets/fonts/IBMPlexSansArabic-Regular.ttf
+    - assets/fonts/IBMPlexSansArabic-Bold.ttf

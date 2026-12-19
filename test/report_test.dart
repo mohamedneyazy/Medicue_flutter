@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mediguard/models/models.dart';
 import 'package:mediguard/services/report_pdf.dart';
@@ -57,6 +58,30 @@ ReportData _data({String? madeBy}) => ReportData(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('the report font is in the app, so an Arabic report is not empty boxes', () async {
+    // The fonts built into PDF have no Arabic letters. Without one bundled, an
+    // Arabic report prints a page of boxes, which is worse than no report.
+    final regular = await rootBundle.load('assets/fonts/IBMPlexSansArabic-Regular.ttf');
+    final bold = await rootBundle.load('assets/fonts/IBMPlexSansArabic-Bold.ttf');
+
+    expect(regular.lengthInBytes, greaterThan(50000));
+    expect(bold.lengthInBytes, greaterThan(50000));
+
+    final theme = await reportTheme();
+    final bytes = await buildReportPdf(_data(), theme: theme);
+
+    expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+    // The typeface is embedded, so it reads the same on a phone that has no
+    // Arabic font of its own.
+    expect(
+      String.fromCharCodes(bytes).contains('IBMPlexSansArabic'),
+      isTrue,
+      reason: 'the font has to travel with the document',
+    );
+  });
+
   test('builds a PDF with the patient, the dates and the counts', () async {
     final bytes = await buildReportPdf(_data());
 
