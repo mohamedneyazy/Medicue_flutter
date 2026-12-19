@@ -1,32 +1,36 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+
+import 'animated_medicue_logo.dart';
+import '../l10n/tr.dart';
 
 // COLORS
 
 class AppColors {
-  static const Color primary = Color(0xFF159FA9);
-  static const Color dark = Color(0xFF123D68);
+  static const Color primary = Color(0xFF00B4C8);
+  static const Color dark = Color(0xFF0B3870);
   static const Color lightBlue = Color(0xFFEAF7FC);
   static const Color background = Color(0xFFF5FAFC);
   static const Color border = Color(0xFFDCECF3);
   static const Color textGrey = Color(0xFF71869A);
 }
 
-// DOSEIQ LOGO
+// MEDICUE LOGO
 
-class DoseLogo extends StatelessWidget {
+class MediCueLogo extends StatelessWidget {
   final double height;
 
-  const DoseLogo({
+  const MediCueLogo({
     super.key,
     this.height = 120,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Image.asset(
-      'assets/images/doseiq_logo.png',
+    return AnimatedMediCueLogo(
       height: height,
-      fit: BoxFit.contain,
+      showAmbientGlow: false,
     );
   }
 }
@@ -37,10 +41,14 @@ class PrimaryButton extends StatelessWidget {
   final String text;
   final VoidCallback onPressed;
 
+  /// While true the button shows a spinner and ignores taps.
+  final bool loading;
+
   const PrimaryButton({
     super.key,
     required this.text,
     required this.onPressed,
+    this.loading = false,
   });
 
   @override
@@ -49,7 +57,7 @@ class PrimaryButton extends StatelessWidget {
       width: double.infinity,
       height: 53,
       child: ElevatedButton(
-        onPressed: onPressed,
+        onPressed: loading ? null : onPressed,
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
           foregroundColor: Colors.white,
@@ -58,13 +66,19 @@ class PrimaryButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
           ),
         ),
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+        child: loading
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
+              )
+            : Text(
+                text,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
       ),
     );
   }
@@ -100,7 +114,7 @@ class CustomTextField extends StatelessWidget {
       keyboardType: keyboardType,
       validator: validator,
       decoration: InputDecoration(
-        hintText: hint,
+        hintText: tr(hint),
         hintStyle: const TextStyle(
           fontSize: 13,
           color: AppColors.textGrey,
@@ -151,7 +165,7 @@ class FieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Text(
-      text,
+      tr(text),
       style: const TextStyle(
         color: AppColors.dark,
         fontWeight: FontWeight.w600,
@@ -161,17 +175,30 @@ class FieldLabel extends StatelessWidget {
   }
 }
 
+// PASSWORD VALIDATION (same rules as the backend: 8+ characters, at most 72 bytes)
+
+String? passwordValidator(String? value) {
+  if (value == null || value.length < 8) {
+    return tr('Password must be at least 8 characters');
+  }
+  // bcrypt uses only the first 72 bytes; Arabic letters take 2 bytes each.
+  if (utf8.encode(value).length > 72) {
+    return tr('Password is too long');
+  }
+  return null;
+}
+
 // EMAIL VALIDATION
 
 String? emailValidator(String? value) {
   if (value == null || value.trim().isEmpty) {
-    return 'Please enter your email';
+    return tr('Please enter your email');
   }
 
   if (!RegExp(
     r'^[^@]+@[^@]+\.[^@]+$',
   ).hasMatch(value.trim())) {
-    return 'Please enter a valid email';
+    return tr('Please enter a valid email');
   }
 
   return null;
