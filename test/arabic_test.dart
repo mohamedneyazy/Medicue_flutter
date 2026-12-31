@@ -75,6 +75,20 @@ Future<http.Response> backend(http.Request r) async {
           'message': 'English text from the server',
           'details': {'patient_name': 'Rana Ali Hassan', 'caregiver_name': 'Sara Ali'},
         },
+      for (final reason in ['strip_empty', 'strip_last_pill'])
+        {
+          'id': 'low_supply:strip:$reason',
+          'user_id': 'u1',
+          'type': 'low_supply',
+          'created_at': '2026-12-16T09:00:00Z',
+          'read_at': null,
+          'medicine_name': 'Glucophage',
+          'slot_number': 1,
+          'scheduled_at': null,
+          'patient_id': null,
+          'message': 'English text from the server',
+          'details': {'reason': reason},
+        },
     ]),
     _ => smoke.backend(r),
   };
@@ -209,6 +223,32 @@ void main() {
       final english = placeholder.allMatches(entry.key).map((m) => m[1]).toSet();
       final arabic = placeholder.allMatches(entry.value).map((m) => m[1]).toSet();
       expect(arabic, english, reason: entry.key);
+    }
+  });
+
+  test('new-strip reminders in Arabic, also without medicine or slot', () {
+    String text(String? reason, {String? medicine = 'Concor', int? slot = 2}) =>
+        notificationText(AppNotification.fromJson({
+          'id': 'low_supply:strip:sl2:2026-12-31',
+          'type': 'low_supply',
+          'created_at': '2026-12-31T06:10:00Z',
+          'medicine_name': medicine,
+          'slot_number': slot,
+          'message': 'English text from the server',
+          'details': {'reason': reason},
+        }));
+
+    expect(text('strip_empty'),
+        'يبدو أن الخانة 2 فارغة. من فضلك تأكد منها وأضف شريطًا جديدًا من Concor.');
+    expect(text('strip_last_pill'),
+        'يبدو أنه لم يتبقَّ في الخانة 2 إلا حبة واحدة. من فضلك تأكد منها وأضف شريطًا جديدًا من Concor قريبًا.');
+    expect(text('strip_empty', medicine: null, slot: null),
+        'يبدو أن إحدى الخانات فارغة. من فضلك تأكد منها وأضف شريطًا جديدًا من دوائك.');
+    expect(text('strip_last_pill', medicine: null, slot: null),
+        'يبدو أنه لم يتبقَّ في إحدى الخانات إلا حبة واحدة. من فضلك تأكد منها وأضف شريطًا جديدًا من دوائك قريبًا.');
+    // The plain alert, and a reason this app doesn't know.
+    for (final reason in [null, 'something_new']) {
+      expect(text(reason), 'Concor قارب على النفاد في الخانة 2. أعد الملء قريبًا.');
     }
   });
 

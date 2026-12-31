@@ -479,6 +479,12 @@ class NotificationType {
   static const caregiverAccepted = 'caregiver_accepted';
 }
 
+/// Why a low_supply alert was sent, when the camera saw it (AppNotification.supplyReason).
+class SupplyReason {
+  static const stripEmpty = 'strip_empty';
+  static const stripLastPill = 'strip_last_pill';
+}
+
 class AppNotification {
   final String id;
   final String type;
@@ -493,6 +499,7 @@ class AppNotification {
   final String? message;
 
   /// Extra facts by type. wrong_slot: due_medicine_name, due_slot_number.
+  /// low_supply from a photo: reason, pills_seen.
   final Map<String, dynamic> details;
 
   const AppNotification({
@@ -529,6 +536,13 @@ class AppNotification {
 
   /// wrong_slot: the slot that was due instead, if any.
   int? get dueSlotNumber => (details['due_slot_number'] as num?)?.toInt();
+
+  /// low_supply: a [SupplyReason] when a photo showed the strip is (almost)
+  /// empty. Null for the plain alert, which goes by the pill count.
+  String? get supplyReason {
+    final reason = details['reason'];
+    return type == NotificationType.lowSupply && reason is String ? reason : null;
+  }
 
   /// The dose this notification is about. The id is `<type>:<dose_id>[:...]` for
   /// dose_missed, caregiver_missed, dose_unconfirmed and possible_double_dose.

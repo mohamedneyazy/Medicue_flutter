@@ -228,6 +228,64 @@ void main() {
       );
     });
 
+    group('new-strip reminder', () {
+      AppNotification supply(
+        Map<String, dynamic>? details, {
+        String? medicine = 'Concor',
+        int? slot = 2,
+        String? message,
+      }) =>
+          AppNotification.fromJson({
+            'id': 'low_supply:strip:sl2:2026-12-31',
+            'user_id': 'u1',
+            'type': 'low_supply',
+            'created_at': '2026-12-31T06:10:00Z',
+            'read_at': null,
+            'medicine_name': medicine,
+            'slot_number': slot,
+            'scheduled_at': null,
+            'patient_id': null,
+            'message': message,
+            'details': details,
+          });
+      const empty = {'reason': 'strip_empty', 'pills_seen': 0};
+      const lastPill = {'reason': 'strip_last_pill', 'pills_seen': 1};
+
+      test('says which slot needs a new strip', () {
+        expect(notificationText(supply(empty)),
+            'Slot 2 looks empty. Please check it and add a new strip of Concor.');
+        expect(notificationText(supply(lastPill)),
+            'Slot 2 looks like it has only one pill left. Please check it and add a new strip of Concor soon.');
+      });
+
+      test("shows the server's message when there is one", () {
+        expect(notificationText(supply(empty, message: 'From the server.')), 'From the server.');
+      });
+
+      test('works without the medicine or the slot', () {
+        expect(notificationText(supply(empty, medicine: null)),
+            'Slot 2 looks empty. Please check it and add a new strip of your medicine.');
+        expect(notificationText(supply(empty, slot: null)),
+            'A slot looks empty. Please check it and add a new strip of Concor.');
+        expect(notificationText(supply(lastPill, medicine: null, slot: null)),
+            'A slot looks like it has only one pill left. Please check it and add a new strip of your medicine soon.');
+      });
+
+      test('any other low_supply alert keeps its text', () {
+        for (final details in <Map<String, dynamic>?>[
+          null,
+          {},
+          {'reason': null},
+          {'reason': 7},
+          {'reason': 'something_new'},
+        ]) {
+          expect(notificationText(supply(details)), 'Concor is running low in slot 2. Refill soon.');
+          expect(notificationText(supply(details, medicine: null, slot: null)),
+              'a medicine is running low. Refill soon.');
+        }
+      });
+    });
+
     test('reading labels', () {
       PhotoReading r(int? pills, String side) => PhotoReading(
           slotNumber: 1, pillsLeft: pills, pocketsUsed: null, stripSide: side, confidence: 0.9);
@@ -374,6 +432,42 @@ void main() {
       await tester.tap(find.byKey(const Key('camera-switch-dev1')));
       await tester.pumpAndSettle();
       expect(find.text('Camera on'), findsOneWidget);
+    });
+
+    testWidgets('notifications: tapping a new-strip reminder marks it read', (tester) async {
+      var read = false;
+      session = AppSession(MediCueApi(clientWith((r) async {
+        if (r.url.path.endsWith('/read')) {
+          read = true;
+          return json({});
+        }
+        return json([
+          {
+            'id': 'low_supply:strip:sl2:2026-12-31',
+            'user_id': 'u1',
+            'type': 'low_supply',
+            'created_at': '2026-12-31T06:10:00Z',
+            'read_at': read ? '2026-12-31T06:20:00Z' : null,
+            'medicine_name': 'Concor',
+            'slot_number': 2,
+            'scheduled_at': null,
+            'patient_id': null,
+            'details': {'reason': 'strip_empty', 'pills_seen': 0},
+          }
+        ]);
+      })));
+      session.updateUser(patient(consent: true));
+      await tester.pumpWidget(const MaterialApp(home: NotificationsPage()));
+      await tester.pumpAndSettle();
+      expect(find.text('Unread 1'), findsOneWidget);
+      expect(find.byIcon(Icons.inventory_2_outlined), findsOneWidget);
+
+      await tester.tap(
+          find.text('Slot 2 looks empty. Please check it and add a new strip of Concor.'));
+      await tester.pumpAndSettle();
+      expect(requests.where((r) => r.url.path.endsWith('/read')), hasLength(1));
+      expect(find.text('Unread 0'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
     });
 
     testWidgets('notifications: dose_unconfirmed asks and confirms the linked dose', (tester) async {

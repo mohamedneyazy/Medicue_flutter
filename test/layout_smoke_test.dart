@@ -11,6 +11,7 @@ import 'package:mediguard/models/models.dart';
 import 'package:mediguard/pages/add_medicine_page.dart';
 import 'package:mediguard/pages/caregiver_dashboard.dart';
 import 'package:mediguard/pages/medicine_details_page.dart';
+import 'package:mediguard/pages/notifications_page.dart';
 import 'package:mediguard/pages/patient_dashboard.dart';
 import 'package:mediguard/pages/settings_page.dart';
 import 'package:mediguard/services/app_session.dart';
@@ -182,6 +183,22 @@ Future<http.Response> backend(http.Request r) async {
     '/devices' => json([device]),
     '/devices/dev1/slots' => json(slots),
     '/notifications/unread-count' => json({'unread': 3}),
+    '/notifications' => json([
+      for (final reason in ['strip_empty', 'strip_last_pill'])
+        {
+          'id': 'low_supply:strip:$reason',
+          'user_id': 'u1',
+          'type': 'low_supply',
+          'created_at': iso(now),
+          // Read, so the bar has no "Mark all read": the wide test font can't fit it in Arabic at 320 dp.
+          'read_at': iso(now),
+          'medicine_name': 'Glucophage 500 mg extended release',
+          'slot_number': 1,
+          'scheduled_at': null,
+          'patient_id': null,
+          'details': {'reason': reason},
+        },
+    ]),
     '/users/me/settings' => json({
       'snooze_min': 10,
       'missed_after_min': 90,
@@ -277,6 +294,17 @@ void main() {
             textScale: scale,
             language: language,
           );
+        });
+
+        testWidgets('new-strip reminders fit: $name', (tester) async {
+          await show(
+            tester,
+            const NotificationsPage(),
+            size: size,
+            textScale: scale,
+            language: language,
+          );
+          expect(find.byIcon(Icons.inventory_2_outlined), findsNWidgets(2));
         });
       }
     }
