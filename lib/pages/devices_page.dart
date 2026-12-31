@@ -299,14 +299,14 @@ class _DevicesPageState extends State<DevicesPage> {
           const SizedBox(height: 12),
           buildCamera(device),
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => CameraTestPage(device: device)),
               ),
               icon: const Icon(Icons.center_focus_strong_outlined, size: 18),
-              label: const Text('Camera test'),
+              label: Text(tr('Camera test')),
             ),
           ),
           const Divider(height: 24),

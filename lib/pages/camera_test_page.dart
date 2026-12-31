@@ -2,23 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/tr.dart';
 import '../models/models.dart';
+import '../services/app_prefs.dart';
 import '../services/app_session.dart';
 import '../widgets/camera_widgets.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/ui_helpers.dart';
+import 'slot_positions_page.dart';
 
-/// One colour per slot: 1 red, 2 blue, 3 orange, 4 purple.
-const slotColors = [
-  Color(0xFFE53935),
-  Color(0xFF1E88E5),
-  Color(0xFFFB8C00),
-  Color(0xFF8E24AA),
-];
+export '../widgets/camera_widgets.dart' show slotColor, slotColors;
+
 const fullPillColor = Color(0xFF00C853);
 const emptyPillColor = Color(0xFFFFFFFF);
-
-Color slotColor(int slotNumber) => slotColors[(slotNumber - 1) % slotColors.length];
 
 /// "Camera test": the bottle's newest photo with a square around each slot and
 /// each pill the camera found, and the result for each slot. It looks for a new
@@ -36,13 +32,22 @@ class _CameraTestPageState extends State<CameraTestPage> {
   Object? error;
   bool loading = true;
   bool asking = false;
+
+  /// [load] with fresh was called while a request was already running.
+  bool askAgain = false;
   Timer? timer;
+
+  /// The server allows 10 camera tests a minute; this leaves some for "Try again".
+  static const refreshEvery = Duration(seconds: 8);
 
   @override
   void initState() {
     super.initState();
     load();
-    timer = Timer.periodic(const Duration(seconds: 5), (_) => load());
+    timer = Timer.periodic(refreshEvery, (_) {
+      // Not while another page, such as "Set slot positions", is on top.
+      if (ModalRoute.of(context)?.isCurrent ?? true) load();
+    });
   }
 
   @override
@@ -53,7 +58,10 @@ class _CameraTestPageState extends State<CameraTestPage> {
 
   /// [fresh] also replaces the link of a photo we already show (it expires).
   Future<void> load({bool fresh = false}) async {
-    if (asking) return;
+    if (asking) {
+      askAgain = askAgain || fresh;
+      return;
+    }
     asking = true;
     try {
       final next = await session.api.cameraTest(widget.device.id);
@@ -62,7 +70,7 @@ class _CameraTestPageState extends State<CameraTestPage> {
         final shown = result?.photo;
         // Same photo: keep its link, so the picture does not load again and flicker.
         result = !fresh && shown != null && shown.snapshotId == next.photo?.snapshotId
-            ? CameraTest(problem: next.problem, photo: shown)
+            ? CameraTest(problem: next.problem, photo: next.photo!.withUrl(shown.url))
             : next;
         error = null;
         loading = false;
@@ -75,7 +83,21 @@ class _CameraTestPageState extends State<CameraTestPage> {
       });
     } finally {
       asking = false;
+      if (askAgain && mounted) {
+        askAgain = false;
+        unawaited(load(fresh: true));
+      }
     }
+  }
+
+  Future<void> setSlotPositions(CameraTestPhoto photo) async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => SlotPositionsPage(device: widget.device, photo: photo)),
+    );
+    if (!mounted || saved != true) return;
+    showInfo(context, tr('Slot positions saved.'));
+    await load(fresh: true);
   }
 
   void openFullScreen(CameraTestPhoto photo) {
@@ -87,7 +109,7 @@ class _CameraTestPageState extends State<CameraTestPage> {
           appBar: AppBar(
             backgroundColor: Colors.black,
             foregroundColor: Colors.white,
-            title: const Text('Camera test'),
+            title: Text(tr('Camera test')),
           ),
           body: InteractiveViewer(
             maxScale: 6,
@@ -113,19 +135,77 @@ class _CameraTestPageState extends State<CameraTestPage> {
         ),
       );
 
-  Widget buildHelp() => const CardBox(
-        padding: EdgeInsets.all(14),
-        margin: EdgeInsets.only(bottom: 12),
+  /// The printed drawer has no corner markers, so its owner shows where the slots are.
+  Widget buildSetPositions(CameraTestPhoto photo) {
+    final (title, text) = photo.cameraMoved
+        ? (
+            tr('The camera moved'),
+            tr('The drawer is not where it was when you set the slot positions. Set them again, '
+                'so the camera counts the right slot.'),
+          )
+        : photo.slotEdges != null
+            ? (
+                tr('The slot positions don\'t fit any more'),
+                tr('Set them again, so the camera counts the right slot.'),
+              )
+            : (
+                tr('Show the camera where the slots are'),
+                tr('Do this once: mark the walls between the slots on the photo. Until then the '
+                    'camera can\'t count your pills, and the squares below are only a guess.'),
+              );
+    return Container(
+      key: const Key('set-slot-positions-card'),
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: CameraColors.confirm.$1,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: CameraColors.confirm.$2.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(photo.cameraMoved ? Icons.warning_amber_rounded : Icons.grid_on_rounded,
+                  color: CameraColors.confirm.$2),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.dark),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(text, style: const TextStyle(color: AppColors.dark, height: 1.4)),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: () => setSlotPositions(photo),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+            icon: const Icon(Icons.edit_location_alt_outlined, size: 20),
+            label: Text(tr('Set slot positions')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildHelp() => CardBox(
+        padding: const EdgeInsets.all(14),
+        margin: const EdgeInsets.only(bottom: 12),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.touch_app_outlined, color: AppColors.primary),
-            SizedBox(width: 12),
+            const Icon(Icons.touch_app_outlined, color: AppColors.primary),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Hold the BOOT button on the bottle for 3 seconds. The new photo appears here in a '
-                'few seconds. Test photos never change your doses.',
-                style: TextStyle(color: AppColors.dark),
+                tr('Hold the BOOT button on the bottle for 3 seconds. The new photo appears here in a '
+                    'few seconds. Test photos never change your doses.'),
+                style: const TextStyle(color: AppColors.dark),
               ),
             ),
           ],
@@ -151,7 +231,7 @@ class _CameraTestPageState extends State<CameraTestPage> {
     return Wrap(
       spacing: 16,
       runSpacing: 6,
-      children: [item(fullPillColor, 'Pill'), item(emptyPillColor, 'Empty pocket')],
+      children: [item(fullPillColor, tr('Pill')), item(emptyPillColor, tr('Empty pocket'))],
     );
   }
 
@@ -161,12 +241,14 @@ class _CameraTestPageState extends State<CameraTestPage> {
     final nothingFound = r.isReadable && r.pillsLeft == 0 && r.pocketsUsed == 0;
     final String text;
     if (!r.isReadable) {
-      text = 'Can\'t read this slot: too dark or too bright';
+      text = tr('Can\'t read this slot: too dark or too bright');
     } else if (nothingFound) {
-      text = slot.sure ? 'Empty slot' : 'Something is here, but no pills were found';
+      text = slot.sure ? tr('Empty slot') : tr('Something is here, but no pills were found');
     } else {
-      final pills = r.pillsLeft == 1 ? '1 pill' : '${r.pillsLeft} pills';
-      text = '$pills, ${r.pocketsUsed} empty';
+      text = tr('{pills}, {n} empty', {
+        'pills': trCount(r.pillsLeft ?? 0, '{n} pill', '{n} pills'),
+        'n': r.pocketsUsed,
+      });
     }
     final percent = (r.confidence * 100).round();
     return Container(
@@ -196,9 +278,10 @@ class _CameraTestPageState extends State<CameraTestPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  slot.medicineName == null
-                      ? 'Slot ${r.slotNumber}'
-                      : 'Slot ${r.slotNumber} • ${slot.medicineName}',
+                  [
+                    tr('Slot {slot}', {'slot': r.slotNumber}),
+                    if (slot.medicineName != null) slot.medicineName,
+                  ].join(' • '),
                   style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
                 ),
                 Text(
@@ -216,7 +299,9 @@ class _CameraTestPageState extends State<CameraTestPage> {
           const SizedBox(width: 8),
           InfoChip(
             icon: slot.sure ? Icons.check_circle_outline : Icons.help_outline,
-            label: slot.sure ? '$percent% sure' : 'Not sure ($percent%)',
+            label: slot.sure
+                ? tr('{percent}% sure', {'percent': percent})
+                : tr('Not sure ({percent}%)', {'percent': percent}),
             colors: slot.sure ? CameraColors.verified : CameraColors.confirm,
           ),
         ],
@@ -225,44 +310,62 @@ class _CameraTestPageState extends State<CameraTestPage> {
   }
 
   List<Widget> buildPhoto(CameraTestPhoto photo) {
+    final ownerSetsSlots = photo.markersTotal == 0 || photo.cameraMoved;
     if (photo.width == 0) {
       return [
-        buildMessage(Icons.broken_image_outlined, 'The server could not open the newest photo.',
+        buildMessage(Icons.broken_image_outlined, tr('The server could not open the newest photo.'),
             CameraColors.warning),
       ];
     }
     return [
-      if (!photo.aligned)
+      if (!photo.aligned && ownerSetsSlots)
+        buildSetPositions(photo)
+      else if (!photo.aligned)
         buildMessage(
           Icons.crop_free,
-          'The camera found ${photo.markersFound} of the ${photo.markersTotal} corner markers, so it '
-          'doesn\'t know where the drawer is. The slot squares below are only a guess: 4 equal '
-          'parts of the photo.',
+          tr(
+            'The camera found {found} of the {total} corner markers, so it doesn\'t know where the '
+            'drawer is. The slot squares below are only a guess: 4 equal parts of the photo.',
+            {'found': photo.markersFound, 'total': photo.markersTotal},
+          ),
           CameraColors.confirm,
         ),
-      InkWell(
-        onTap: () => openFullScreen(photo),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: CameraTestPicture(photo: photo, onRetry: () => load(fresh: true)),
+      Semantics(
+        button: true,
+        label: tr('Photo of the drawer. Tap to zoom.'),
+        child: InkWell(
+          onTap: () => openFullScreen(photo),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: CameraTestPicture(photo: photo, onRetry: () => load(fresh: true)),
+          ),
         ),
       ),
       const SizedBox(height: 8),
       Text(
-        'Taken ${formatDayTime(photo.capturedAt)} • tap to zoom',
+        tr('Taken {time} • tap to zoom', {'time': formatDayTime(photo.capturedAt)}),
         style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
       ),
       const SizedBox(height: 8),
       buildLegend(),
+      if (photo.aligned && ownerSetsSlots) ...[
+        const SizedBox(height: 14),
+        OutlinedButton.icon(
+          onPressed: () => setSlotPositions(photo),
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+          icon: const Icon(Icons.edit_location_alt_outlined, size: 20),
+          label: Text(tr('Change slot positions')),
+        ),
+      ],
       const SizedBox(height: 16),
-      const Text(
-        'Result',
-        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.dark),
+      Text(
+        tr('Result'),
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.dark),
       ),
       const SizedBox(height: 8),
       ...photo.slots.map(buildSlot),
       Text(
-        'Counter: ${photo.modelVersion}',
+        tr('Counter: {version}', {'version': photo.modelVersion}),
         style: const TextStyle(fontSize: 11, color: AppColors.textGrey),
       ),
     ];
@@ -274,7 +377,7 @@ class _CameraTestPageState extends State<CameraTestPage> {
     final photo = result?.photo;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(backgroundColor: AppColors.background, title: const Text('Camera test')),
+      appBar: AppBar(backgroundColor: AppColors.background, title: Text(tr('Camera test'))),
       body: loading
           ? const Center(child: CircularProgressIndicator(color: AppColors.primary))
           : result == null && error != null
@@ -285,13 +388,16 @@ class _CameraTestPageState extends State<CameraTestPage> {
                     padding: const EdgeInsets.all(20),
                     children: [
                       if (error != null)
-                        buildMessage(Icons.wifi_off, 'Can\'t look for new photos: $error',
+                        buildMessage(
+                            Icons.wifi_off,
+                            tr('Can\'t look for new photos: {reason}', {'reason': errorText(error!)}),
                             CameraColors.warning),
                       if (problem != null)
-                        buildMessage(Icons.no_photography_outlined, problem, CameraColors.warning),
+                        buildMessage(
+                            Icons.no_photography_outlined, tr(problem), CameraColors.warning),
                       buildHelp(),
                       if (photo == null)
-                        buildMessage(Icons.hourglass_empty, 'Waiting for the first photo…',
+                        buildMessage(Icons.hourglass_empty, tr('Waiting for the first photo…'),
                             CameraColors.bottle)
                       else
                         ...buildPhoto(photo),
@@ -323,13 +429,14 @@ class CameraTestPicture extends StatelessWidget {
               errorBuilder: (_, _, _) => Center(
                 child: TextButton(
                   onPressed: onRetry,
-                  child: const Text('Couldn\'t load the photo. Try again',
-                      style: TextStyle(color: Colors.white)),
+                  child: Text(tr('Couldn\'t load the photo. Try again'),
+                      style: const TextStyle(color: Colors.white)),
                 ),
               ),
             ),
           ),
-          IgnorePointer(child: CustomPaint(painter: CameraTestPainter(photo.slots))),
+          IgnorePointer(child: CustomPaint(
+              painter: CameraTestPainter(photo.slots, DefaultTextStyle.of(context).style))),
         ],
       ),
     );
@@ -338,7 +445,8 @@ class CameraTestPicture extends StatelessWidget {
 
 class CameraTestPainter extends CustomPainter {
   final List<CameraTestSlot> slots;
-  const CameraTestPainter(this.slots);
+  final TextStyle textStyle;
+  const CameraTestPainter(this.slots, this.textStyle);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -374,15 +482,15 @@ class CameraTestPainter extends CustomPainter {
 
       final label = TextPainter(
         text: TextSpan(
-          text: ' Slot ${slot.reading.slotNumber} ',
-          style: TextStyle(
+          text: ' ${tr('Slot {slot}', {'slot': slot.reading.slotNumber})} ',
+          style: textStyle.copyWith(
             color: Colors.white,
             backgroundColor: color,
             fontWeight: FontWeight.bold,
             fontSize: (size.width / 30).clamp(10.0, 22.0),
           ),
         ),
-        textDirection: TextDirection.ltr,
+        textDirection: appPrefs.isArabic ? TextDirection.rtl : TextDirection.ltr,
       )..layout();
       final corner = slot.outline.first;
       // keep the label inside the photo even when the slot starts at its edge

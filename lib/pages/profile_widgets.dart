@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../api/api_client.dart';
 import '../services/app_session.dart';
 import '../widgets/animations.dart';
 import '../widgets/common_widgets.dart';
