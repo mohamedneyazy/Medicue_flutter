@@ -344,6 +344,73 @@ void main() {
     });
   }
 
+  group('the emergency line', () {
+    const texts = {
+      'en': 'In an emergency call 123',
+      'ar': 'في حالة الطوارئ اتصل بـ 123',
+    };
+
+    testWidgets('is there before and after an answer, and only opens the dialler', (tester) async {
+      await open(tester);
+      final line = find.widgetWithText(OutlinedButton, texts['en']!);
+      expect(line.hitTestable(), findsOneWidget);
+      server = () async => reply(answer('own_data', 'A long answer.\n' * 60));
+      await ask(tester, 'I feel strange');
+      expect(line.hitTestable(), findsOneWidget);
+      await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(line.hitTestable(), findsOneWidget);
+      expect(opened, isEmpty);
+      await tester.tap(line);
+      await tester.pumpAndSettle();
+      expect(opened.single.toString(), 'tel:123');
+      expect(questions, ['I feel strange']);
+    });
+
+    testWidgets('has a name for screen readers', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await open(tester);
+      expect(
+        tester.getSemantics(find.widgetWithText(OutlinedButton, texts['en']!)),
+        isSemantics(label: texts['en'], isButton: true, hasTapAction: true),
+      );
+      semantics.dispose();
+    });
+
+    for (final language in ['en', 'ar']) {
+      for (final (size, keyboard) in [
+        (const Size(320, 568), 0.0),
+        (const Size(320, 568), 260.0),
+        (const Size(740, 360), 190.0),
+        (const Size(568, 320), 160.0),
+      ]) {
+        for (final scale in [1.0, 1.3, 2.0]) {
+          testWidgets(
+              '${size.width.round()}x${size.height.round()}, keyboard ${keyboard.round()}, '
+              'text x$scale, $language', (tester) async {
+            await open(tester, size: size, language: language, textScale: scale);
+            tester.view.viewInsets =
+                FakeViewPadding(bottom: keyboard * tester.view.devicePixelRatio);
+            addTearDown(tester.view.resetViewInsets);
+            final line = find.widgetWithText(OutlinedButton, texts[language]!);
+            // Also with a text that is too long, which adds a warning under the field.
+            for (final text in ['', 'A long question ' * 40]) {
+              await tester.enterText(find.byType(TextField), text);
+              await tester.pumpAndSettle();
+              expect(line.hitTestable(), findsOneWidget);
+              expect(find.byIcon(Icons.send_rounded).hitTestable(), findsOneWidget);
+              final box = tester.getRect(line);
+              expect(box.height, greaterThanOrEqualTo(48));
+              expect(box.bottom, lessThanOrEqualTo(size.height - keyboard));
+              expect(box.left, greaterThanOrEqualTo(0));
+              expect(box.right, lessThanOrEqualTo(size.width));
+            }
+          });
+        }
+      }
+    }
+  });
+
   testWidgets('labels and touch targets', (tester) async {
     final semantics = tester.ensureSemantics();
     server = () async => reply(answer('emergency', 'Get help.', number: '123', sources: [

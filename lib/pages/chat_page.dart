@@ -22,6 +22,10 @@ const suggestedQuestions = [
   (Icons.medication_outlined, 'What are my medicines?'),
 ];
 
+/// The ambulance in Egypt, always one tap away: the assistant can't recognise every
+/// emergency. The same number as EMERGENCY_NUMBER on the server.
+const emergencyNumber = '123';
+
 /// Why there is no answer, in words for the user.
 String chatErrorText(Object error) {
   if (error is ApiException) {
@@ -378,9 +382,34 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
-  Widget _buildInput({required int maxLines}) {
+  /// Always in view and calm, so the red card of an emergency answer still stands out.
+  Widget _buildEmergencyLine() => OutlinedButton.icon(
+        onPressed: () => openDialler(emergencyNumber),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        ),
+        icon: const Icon(Icons.phone_outlined, size: 20, color: AppColors.primary),
+        // One line, also with large text: it takes room from the conversation.
+        label: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            tr('In an emergency call {number}', {'number': emergencyNumber}),
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+        ),
+      );
+
+  /// The message field with the emergency line above it, or beside it when [wide].
+  /// [low]: hardly any height, so one line of text and only a short counter.
+  Widget _buildInput({required bool low, required bool wide}) {
     const max = MediCueApi.maxQuestionLength;
     final canSend = length > 0 && !tooLong && !chat.isWaiting;
+    final counter = tooLong
+        ? tr('{n} of {max} characters. Please make your question shorter.',
+            {'n': length, 'max': max})
+        : tr('{n} of {max} characters', {'n': length, 'max': max});
+    final counterColor = tooLong ? CameraColors.danger.$2 : AppColors.textGrey;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       decoration: const BoxDecoration(
@@ -391,14 +420,25 @@ class _ChatPageState extends State<ChatPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (!wide) ...[
+            SizedBox(width: double.infinity, child: _buildEmergencyLine()),
+            const SizedBox(height: 8),
+          ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              if (wide) ...[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 250),
+                  child: _buildEmergencyLine(),
+                ),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: TextField(
                   controller: input,
                   minLines: 1,
-                  maxLines: maxLines,
+                  maxLines: low ? 1 : 3,
                   keyboardType: TextInputType.text,
                   textInputAction: TextInputAction.send,
                   textCapitalization: TextCapitalization.sentences,
@@ -410,6 +450,20 @@ class _ChatPageState extends State<ChatPage> {
                 ),
               ),
               const SizedBox(width: 8),
+              if (low && length > max - 100)
+                Container(
+                  width: 52,
+                  height: 52,
+                  alignment: Alignment.center,
+                  child: FittedBox(
+                    child: Text(
+                      '$length/$max',
+                      textDirection: TextDirection.ltr,
+                      semanticsLabel: counter,
+                      style: TextStyle(fontSize: 13, color: counterColor),
+                    ),
+                  ),
+                ),
               IconButton.filled(
                 tooltip: tr('Send'),
                 onPressed: canSend ? sendTyped : null,
@@ -423,19 +477,10 @@ class _ChatPageState extends State<ChatPage> {
             ],
           ),
           // Only near the limit. The text is never cut without telling the user.
-          if (length > max - 100)
+          if (!low && length > max - 100)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                tooLong
-                    ? tr('{n} of {max} characters. Please make your question shorter.',
-                        {'n': length, 'max': max})
-                    : tr('{n} of {max} characters', {'n': length, 'max': max}),
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: tooLong ? CameraColors.danger.$2 : AppColors.textGrey,
-                ),
-              ),
+              child: Text(counter, style: TextStyle(fontSize: 12.5, color: counterColor)),
             ),
         ],
       ),
@@ -464,7 +509,7 @@ class _ChatPageState extends State<ChatPage> {
             // Hardly any room, as with the keyboard open on a phone held sideways:
             // the notice scrolls with the conversation, so the input still fits.
             final low =
-                constraints.maxHeight < MediaQuery.textScalerOf(context).scale(1) * 230;
+                constraints.maxHeight < MediaQuery.textScalerOf(context).scale(1) * 270 + 56;
             return Column(
               children: [
                 if (!low) _buildNotice(),
@@ -489,7 +534,7 @@ class _ChatPageState extends State<ChatPage> {
                     ),
                   ),
                 ),
-                _buildInput(maxLines: low ? 1 : 4),
+                _buildInput(low: low, wide: constraints.maxWidth >= 520),
               ],
             );
           },

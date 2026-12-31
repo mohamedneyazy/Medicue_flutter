@@ -72,7 +72,7 @@ class _DevicesPageState extends State<DevicesPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                tr('Enter the serial number and the 6-digit code shown on the bottle.'),
+                tr('Enter the serial number and the 6-digit code you got with the bottle.'),
                 style: TextStyle(fontSize: 13, color: AppColors.textGrey),
               ),
               TextFormField(
@@ -361,7 +361,7 @@ class _DevicesPageState extends State<DevicesPage> {
                           padding: EdgeInsets.all(18),
                           child: Text(
                             tr('No bottle paired yet. Tap "Pair bottle" and enter the serial '
-                            'number and code shown on your MediCue bottle.'),
+                            'number and the 6-digit code you got with the bottle.'),
                             style: TextStyle(color: AppColors.dark),
                           ),
                         ),

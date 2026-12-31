@@ -311,6 +311,36 @@ void main() {
             backend: (_) async => http.Response('{"code":"CHAT_UNAVAILABLE","detail":"x"}', 503));
         await ask(ar ? 'ما هي أدويتي؟' : 'What are my medicines?');
         await shoot(tester, 'chat-5-unavailable-large-$language');
+
+        // The grey part is where the phone's keyboard is.
+        for (final (name, size, keyboard, scale) in [
+          ('chat-8-keyboard', const Size(320, 568), 260.0, 1.0),
+          ('chat-9-keyboard-large', const Size(320, 568), 260.0, 2.0),
+          ('chat-10-keyboard-sideways', const Size(740, 360), 190.0, 1.0),
+        ]) {
+          tester.view.resetViewInsets();
+          await show(
+            tester,
+            Stack(
+              children: [
+                const ChatPage(),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Container(height: keyboard, color: Colors.grey.shade400),
+                ),
+              ],
+            ),
+            language: language,
+            textScale: scale,
+            size: size,
+            backend: answer,
+          );
+          tester.view.viewInsets = FakeViewPadding(bottom: keyboard * 2);
+          await tester.enterText(
+              find.byType(TextField), ar ? 'ما هي أدويتي؟' : 'What are my medicines?');
+          await tester.pump(const Duration(seconds: 1));
+          await shoot(tester, '$name-$language');
+        }
       });
 
       testWidgets('camera test', (tester) async {
