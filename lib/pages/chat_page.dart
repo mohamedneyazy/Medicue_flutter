@@ -287,7 +287,12 @@ class _ChatPageState extends State<ChatPage> {
           if (refusal)
             _heading(Icons.medical_services_outlined, tr('Ask your doctor or pharmacist'),
                 AppColors.dark),
-          _Words(answer.text, color: AppColors.dark, size: emergency ? 16 : 15),
+          _Words(
+            answer.text,
+            color: AppColors.dark,
+            size: emergency ? 16 : 15,
+            language: answer.language,
+          ),
           if (emergency && number != null) ...[
             const SizedBox(height: 14),
             FilledButton.icon(
@@ -495,20 +500,55 @@ class _ChatPageState extends State<ChatPage> {
 }
 
 /// Text in the direction of its own language: an Arabic question in an English
-/// app still reads from the right.
+/// app still reads from the right. Without a [language] it is guessed from the
+/// words, which fails for an Arabic list of medicines with Latin names.
 class _Words extends StatelessWidget {
   final String text;
   final Color color;
   final double size;
-  const _Words(this.text, {required this.color, this.size = 15});
+  final String? language;
+  const _Words(this.text, {required this.color, this.size = 15, this.language});
 
   @override
-  Widget build(BuildContext context) => SelectableText(
-        text,
-        textDirection:
-            Bidi.detectRtlDirectionality(text) ? TextDirection.rtl : TextDirection.ltr,
-        style: TextStyle(color: color, fontSize: size, height: 1.45),
-      );
+  Widget build(BuildContext context) {
+    final direction = switch (language) {
+      'ar' => TextDirection.rtl,
+      'en' => TextDirection.ltr,
+      _ => Bidi.detectRtlDirectionality(text) ? TextDirection.rtl : TextDirection.ltr,
+    };
+    final style = TextStyle(color: color, fontSize: size, height: 1.45);
+    // Each line of an answer is one dose or one medicine: keep them apart when they wrap.
+    final lines = text.split('\n');
+    return SelectionArea(
+      child: Directionality(
+        textDirection: direction,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, line) in lines.indexed)
+              Padding(
+                padding: EdgeInsets.only(top: i == 0 ? 0 : 6),
+                child: line.startsWith('• ')
+                    ? Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('• ', style: style),
+                          Expanded(child: Text(_inOrder(line.substring(2), direction), style: style)),
+                        ],
+                      )
+                    : Text(line, style: style),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// In English, an Arabic medicine name would also turn round the times after it: "20:00 ,08:00".
+  static String _inOrder(String item, TextDirection direction) => direction == TextDirection.rtl
+      ? item
+      : item.replaceAllMapped(RegExp('([\u0600-\u06FF]): '), (m) => '${m[1]}:\u200E ');
 }
 
 /// The white (or coloured) card of an answer.

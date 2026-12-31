@@ -886,11 +886,15 @@ class ChatAnswer {
   final List<ChatSource> sources;
   final String? emergencyNumber;
 
+  /// The language of [text], 'ar' or 'en'.
+  final String? language;
+
   const ChatAnswer({
     required this.kind,
     required this.text,
     this.sources = const [],
     this.emergencyNumber,
+    this.language,
   });
 
   factory ChatAnswer.fromJson(Map<String, dynamic> j) => ChatAnswer(
@@ -901,5 +905,6 @@ class ChatAnswer {
             .map(ChatSource.fromJson)
             .toList(),
         emergencyNumber: j['emergency_number'] as String?,
+        language: j['language'] as String?,
       );
 }

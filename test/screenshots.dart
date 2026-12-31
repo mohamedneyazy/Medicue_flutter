@@ -238,6 +238,34 @@ void main() {
                     ? 'لا أستطيع أن أقول لك أن تغيّر جرعتك. طبيبك أو الصيدلي يعرف حالتك.'
                     : 'I can\'t tell you to change your dose. Your doctor or pharmacist knows your '
                         'treatment.'),
+            // The shape of the server's own answers from the patient's data.
+            '5' => body(
+                'own_data',
+                ar
+                    ? 'كان موعد Concor 5 mg اليوم الساعة 09:00 ولم يتم تأكيد الجرعة بعد.\n'
+                        'جرعتك القادمة هي Glucophage 500 mg + Panadol Extra، اليوم الساعة 20:00.'
+                    : 'Concor 5 mg was due today at 09:00 and is not confirmed yet.\n'
+                        'Your next dose is Glucophage 500 mg + Panadol Extra, today at 20:00.'),
+            '6' => body(
+                'own_data',
+                ar
+                    ? 'أدويتك:\n• Augmentin 1 g\n• Concor 5 mg: 09:00\n'
+                        '• Glucophage XR 1000 mg extended release: 08:00, 14:00, 20:00\n'
+                        '• Vidrop: 10:00 (ليس كل يوم)\n• بنادول إكسترا: 08:00, 20:00'
+                    : 'Your medicines:\n• Augmentin 1 g\n• Concor 5 mg: 09:00\n'
+                        '• Glucophage XR 1000 mg extended release: 08:00, 14:00, 20:00\n'
+                        '• Vidrop: 10:00 (not every day)'),
+            '7' => body(
+                'own_data',
+                ar
+                    ? 'أخذت اليوم:\n• Concor 5 mg، اليوم الساعة 09:05\n'
+                        'غير متأكد أنك أخذت هذه الجرعات. أجب عن سؤال «هل أخذتها؟» في التطبيق:\n'
+                        '• Panadol Extra، اليوم الساعة 14:00\n'
+                        'جرعات اليوم التي لم يحن وقتها أو لم تتأكد: 2.'
+                    : 'Today you took:\n• Concor 5 mg, today at 09:05\n'
+                        'Not sure if you took these. Answer "Did you take it?" in the app:\n'
+                        '• Panadol Extra, today at 14:00\n'
+                        'Still to come or not confirmed today: 2.'),
             _ => body(
                 'emergency',
                 ar
@@ -266,6 +294,16 @@ void main() {
         await shoot(tester, 'chat-3-refusal-$language');
         await ask(ar ? '4. عندي ألم في الصدر' : '4. I have chest pain and I can\'t breathe');
         await shoot(tester, 'chat-4-emergency-$language');
+
+        for (final (name, scale) in [('chat-6-own-data', 1.0), ('chat-7-own-data-large', 1.6)]) {
+          await show(tester, const ChatPage(),
+              language: language, textScale: scale, backend: answer);
+          await ask(ar ? '5. متى جرعتي القادمة؟' : '5. When is my next dose?');
+          if (scale == 1) await ask(ar ? '6. ما هي أدويتي؟' : '6. What are my medicines?');
+          await shoot(tester, '$name-$language');
+          await ask(ar ? '7. ماذا أخذت اليوم؟' : '7. What did I take today?');
+          await shoot(tester, '$name-b-$language');
+        }
 
         await show(tester, const ChatPage(),
             language: language,

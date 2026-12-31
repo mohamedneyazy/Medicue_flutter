@@ -29,10 +29,11 @@ Map<String, Object?> answer(
   String text, {
   List<Object> sources = const [],
   String? number,
+  String? language = 'en',
 }) =>
     {
       'kind': kind,
-      'language': 'en',
+      'language': language,
       'answer': text,
       'sources': sources,
       'emergency_number': number,
@@ -126,6 +127,32 @@ void main() {
     expect(find.text('Your next dose is at 8:00 PM.'), findsOneWidget);
     expect(find.textContaining('This is not a doctor'), findsOneWidget);
     expect(find.text('What are my medicines?'), findsNothing);
+  });
+
+  testWidgets('an answer reads in the language of the server, not of the names in it',
+      (tester) async {
+    TextDirection direction(String text) =>
+        Directionality.of(tester.element(find.textContaining(text)));
+    await open(tester, language: 'ar');
+
+    const list = 'أدويتك:\n• Concor 5 mg: 09:00\n• Glucophage 500 mg: 08:00, 20:00';
+    server = () async => reply(answer('own_data', list, language: 'ar'));
+    await ask(tester, 'ما هي أدويتي؟');
+    expect(direction('أدويتك:'), TextDirection.rtl);
+    expect(direction('Glucophage 500 mg: 08:00, 20:00'), TextDirection.rtl);
+    expect(direction('ما هي أدويتي؟'), TextDirection.rtl);
+
+    const english = 'Your medicines:\n• كونكور ٥ مجم: 09:00\n• جلوكوفاج ٥٠٠ مجم: 08:00, 20:00';
+    server = () async => reply(answer('own_data', english));
+    await ask(tester, 'My medicines');
+    expect(direction('Your medicines:'), TextDirection.ltr);
+    // The mark after the colon keeps the times in their order after an Arabic name.
+    expect(direction('جلوكوفاج ٥٠٠ مجم:\u200E 08:00, 20:00'), TextDirection.ltr);
+    expect(direction('My medicines'), TextDirection.ltr);
+
+    server = () async => reply(answer('own_data', 'أدويتك كلها', language: null));
+    await ask(tester, 'Again');
+    expect(direction('أدويتك كلها'), TextDirection.rtl, reason: 'no language: guess it');
   });
 
   testWidgets('waits up to a minute and takes one question at a time', (tester) async {
