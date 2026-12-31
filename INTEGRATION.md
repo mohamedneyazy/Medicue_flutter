@@ -23,6 +23,8 @@ Every screen shows real data. Nothing is hard-coded any more.
    | Real phone on the same Wi-Fi | `flutter run --dart-define=API_BASE_URL=http://<laptop-ip>:8000/api/v1` |
 
    Debug Android builds allow plain HTTP. Release builds need the backend on HTTPS.
+   For a fast app with a laptop as the server (a backup for the discussion), see
+   `docs/LAPTOP_SERVER.md`.
 
 ## Where things are
 
