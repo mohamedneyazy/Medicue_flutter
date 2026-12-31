@@ -8,6 +8,7 @@ import '../api/medicue_api.dart';
 import '../api/token_store.dart';
 import '../config.dart';
 import '../models/models.dart';
+import 'chat.dart';
 import 'firebase_push_platform.dart';
 import 'google_identity.dart';
 import 'push_notifications.dart';
@@ -30,6 +31,9 @@ class AppSession extends ChangeNotifier {
   /// Lets the session send the app back to login when the refresh token dies.
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   VoidCallback? onLoggedOut;
+
+  /// The conversation with the assistant, for the signed-in person only.
+  late final ChatConversation chat = ChatConversation(api);
 
   /// Dose reminders on the phone. Tests get one that does nothing.
   final PhoneReminders reminders;
@@ -157,6 +161,7 @@ class AppSession extends ChangeNotifier {
     // resume in the middle of logging out cannot start a sync for the person
     // who is leaving.
     _user = null;
+    chat.clear();
     await _clearReminders();
     try {
       await api.logout();
@@ -199,6 +204,7 @@ class AppSession extends ChangeNotifier {
     } catch (_) {}
     await api.deleteAccount();
     _user = null; // as in logout(): no sync can start for this account now
+    chat.clear();
     await _clearReminders();
     await _leaveAccount();
   }
@@ -206,6 +212,7 @@ class AppSession extends ChangeNotifier {
   void _expired() {
     if (_user == null) return;
     _user = null;
+    chat.clear();
     // clear() stops a running sync before its first await, so not waiting here
     // still keeps this person's dose reminders off the phone.
     unawaited(reminders.clear());
