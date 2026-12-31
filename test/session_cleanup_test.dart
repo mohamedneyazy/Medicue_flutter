@@ -1,11 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mediguard/api/api_client.dart';
 import 'package:mediguard/api/medicue_api.dart';
 import 'package:mediguard/api/token_store.dart';
+import 'package:mediguard/pages/profile_widgets.dart';
 import 'package:mediguard/services/app_session.dart';
 import 'package:mediguard/services/google_identity.dart';
 import 'package:mediguard/services/reminders.dart';
@@ -39,6 +41,23 @@ class _RecordingReminders extends NoPhoneReminders {
   int clears = 0;
   @override
   Future<void> clear() async => clears++;
+}
+
+class _BrokenReminders extends NoPhoneReminders {
+  @override
+  Future<void> clear() async => throw StateError('notifications are broken');
+}
+
+/// Forgets nothing: the phone's secure storage is broken.
+class _BrokenTokenStore extends MemoryTokenStore {
+  @override
+  Future<void> clear() async => throw StateError('storage is broken');
+}
+
+class _FailingSession extends AppSession {
+  _FailingSession(super.api);
+  @override
+  Future<void> deleteAccount() async => throw StateError('not an answer from the server');
 }
 
 void main() {
@@ -103,6 +122,60 @@ void main() {
             'into the account that was just deleted',
       );
       expect(session.user, isNull);
+    });
+
+    for (final (name, leave) in [
+      ('logging out', (AppSession s) => s.logout()),
+      ('deleting the account', (AppSession s) => s.deleteAccount()),
+    ]) {
+      test('$name reaches the login screen even when the cleanup fails', () async {
+        final google = _SilentGoogle();
+        final session = AppSession(
+          MediCueApi(
+            ApiClient(
+              baseUrl: 'http://api.test/api/v1',
+              tokenStore: _BrokenTokenStore(),
+              httpClient: MockClient((_) async => http.Response('', 204)),
+            ),
+          ),
+          google: google,
+          reminders: _BrokenReminders(),
+        );
+        var loggedOut = 0;
+        session.onLoggedOut = () => loggedOut++;
+
+        await leave(session);
+
+        expect(loggedOut, 1);
+        expect(google.signOuts, 1);
+        expect(session.user, isNull);
+      });
+    }
+
+    testWidgets('a failed account deletion closes the waiting circle', (tester) async {
+      session = _FailingSession(_api());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => confirmDeleteAccount(context),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'DELETE');
+      await tester.pump();
+      await tester.tap(find.text('Delete forever'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text('open').hitTestable(), findsOneWidget);
     });
 
     test('a refresh token that died clears them too', () async {

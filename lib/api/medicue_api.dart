@@ -139,7 +139,11 @@ class MediCueApi {
   /// are dropped locally too.
   Future<void> deleteAccount() async {
     await client.delete('/users/me');
-    await client.clearTokens();
+    try {
+      await client.clearTokens();
+    } catch (_) {
+      // The account is gone. A token left on the phone is refused at the next start.
+    }
   }
 
   Future<UserSettings> settings() async =>

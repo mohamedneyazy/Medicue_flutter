@@ -157,8 +157,23 @@ class AppSession extends ChangeNotifier {
     // resume in the middle of logging out cannot start a sync for the person
     // who is leaving.
     _user = null;
-    await reminders.clear();
-    await api.logout();
+    await _clearReminders();
+    try {
+      await api.logout();
+    } catch (_) {}
+    await _leaveAccount();
+  }
+
+  /// Takes the reminders off the phone. A failure must not stop someone from
+  /// leaving an account: the login screen would never open.
+  Future<void> _clearReminders() async {
+    try {
+      await reminders.clear().timeout(const Duration(seconds: 8));
+    } catch (_) {}
+  }
+
+  /// The last step of logging out and of deleting the account.
+  Future<void> _leaveAccount() async {
     // So the next "Continue with Google" lets the user pick an account again.
     try {
       await google?.signOut().timeout(const Duration(seconds: 5));
@@ -184,12 +199,8 @@ class AppSession extends ChangeNotifier {
     } catch (_) {}
     await api.deleteAccount();
     _user = null; // as in logout(): no sync can start for this account now
-    await reminders.clear();
-    try {
-      await google?.signOut().timeout(const Duration(seconds: 5));
-    } catch (_) {}
-    notifyListeners();
-    onLoggedOut?.call();
+    await _clearReminders();
+    await _leaveAccount();
   }
 
   void _expired() {

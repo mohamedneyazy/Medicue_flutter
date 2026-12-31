@@ -410,7 +410,8 @@ Future<void> confirmDeleteAccount(BuildContext context) async {
   );
   try {
     await session.deleteAccount(); // returns to the login screen
-  } on ApiException catch (e) {
+  } catch (e) {
+    // Whatever went wrong, close the waiting circle: it can't be closed by hand.
     if (context.mounted) {
       Navigator.of(context, rootNavigator: true).pop();
       showError(context, e);
