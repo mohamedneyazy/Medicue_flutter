@@ -18,6 +18,20 @@ class AppConfig {
     return 'http://127.0.0.1:8000/api/v1';
   }
 
+  /// Whether this is a release for phones with an address that isn't https. Such an app would send
+  /// passwords and medicines unencrypted: Android's own block of plain http doesn't cover Dart's
+  /// connections. The laptop build (docs/LAPTOP_SERVER.md) is a profile build, not a release.
+  static bool isInsecureRelease({
+    bool release = kReleaseMode,
+    bool web = kIsWeb,
+    String? address,
+  }) {
+    final phone = !web &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS);
+    return release && phone && Uri.tryParse(address ?? apiBaseUrl)?.scheme != 'https';
+  }
+
   /// The Web OAuth client ID of the Google Cloud project (medicue-dbcc1).
   /// It is public, not a secret; the backend must list the same ID in
   /// GOOGLE_CLIENT_IDS. Override with --dart-define=GOOGLE_WEB_CLIENT_ID=...

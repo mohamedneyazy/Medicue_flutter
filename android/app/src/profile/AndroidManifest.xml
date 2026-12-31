@@ -1,7 +1,16 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- The INTERNET permission is required for development. Specifically,
          the Flutter tool needs it to communicate with the running application
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- The profile build is the "laptop" app for the discussion: as fast as a release, but
+         it may talk plain HTTP to a laptop on the same Wi-Fi (docs/LAPTOP_SERVER.md). It has
+         its own name, so nobody takes it for the real app. A release
+         with an HTTP address stops at the start (AppConfig.isInsecureRelease). -->
+    <application
+        android:label="MediCue Laptop"
+        android:usesCleartextTraffic="true"
+        tools:replace="android:label"/>
 </manifest>

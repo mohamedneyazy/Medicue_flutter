@@ -72,7 +72,7 @@ class _DevicesPageState extends State<DevicesPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                tr('Enter the serial number and the 6-digit code shown on the bottle.'),
+                tr('Enter the serial number and the 6-digit code you got with the bottle.'),
                 style: TextStyle(fontSize: 13, color: AppColors.textGrey),
               ),
               TextFormField(
@@ -299,14 +299,14 @@ class _DevicesPageState extends State<DevicesPage> {
           const SizedBox(height: 12),
           buildCamera(device),
           Align(
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: TextButton.icon(
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => CameraTestPage(device: device)),
               ),
               icon: const Icon(Icons.center_focus_strong_outlined, size: 18),
-              label: const Text('Camera test'),
+              label: Text(tr('Camera test')),
             ),
           ),
           const Divider(height: 24),
@@ -361,7 +361,7 @@ class _DevicesPageState extends State<DevicesPage> {
                           padding: EdgeInsets.all(18),
                           child: Text(
                             tr('No bottle paired yet. Tap "Pair bottle" and enter the serial '
-                            'number and code shown on your MediCue bottle.'),
+                            'number and the 6-digit code you got with the bottle.'),
                             style: TextStyle(color: AppColors.dark),
                           ),
                         ),

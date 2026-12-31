@@ -139,7 +139,11 @@ class MediCueApi {
   /// are dropped locally too.
   Future<void> deleteAccount() async {
     await client.delete('/users/me');
-    await client.clearTokens();
+    try {
+      await client.clearTokens();
+    } catch (_) {
+      // The account is gone. A token left on the phone is refused at the next start.
+    }
   }
 
   Future<UserSettings> settings() async =>
@@ -399,6 +403,28 @@ class MediCueApi {
   /// The bottle's newest photo with the slots and pills the camera found in it.
   Future<CameraTest> cameraTest(String deviceId) async =>
       CameraTest.fromJson(await client.get('/devices/$deviceId/camera-test') as Json);
+
+  /// Says where the walls between the slots are, marked on the photo [snapshotId].
+  /// [lines]: outer wall, dividers, outer wall, slot 1 side first.
+  Future<void> setSlotPositions(String deviceId, String snapshotId, List<SlotLine> lines) =>
+      client.put('/devices/$deviceId/camera/slot-positions', body: {
+        'snapshot_id': snapshotId,
+        'edges': [for (final line in lines) line.toJson()],
+      });
+
+  // ---------------------------------------------------------------- chat
+
+  /// The most characters one question may have.
+  static const maxQuestionLength = 500;
+
+  /// Asks the MediCue assistant. Patient only. An answer can take a while.
+  Future<ChatAnswer> askAssistant(String question) async => ChatAnswer.fromJson(
+        await client.post(
+          '/chat',
+          body: {'message': question},
+          timeout: const Duration(seconds: 60),
+        ) as Json,
+      );
 
   // ---------------------------------------------------------- caregivers
 

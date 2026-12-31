@@ -72,8 +72,8 @@ class ApiClient {
   Future<dynamic> get(String path, {Map<String, String?>? query}) =>
       _send('GET', path, query: query);
 
-  Future<dynamic> post(String path, {Object? body, bool auth = true}) =>
-      _send('POST', path, body: body, auth: auth);
+  Future<dynamic> post(String path, {Object? body, bool auth = true, Duration? timeout}) =>
+      _send('POST', path, body: body, auth: auth, timeout: timeout);
 
   Future<dynamic> put(String path, {Object? body}) =>
       _send('PUT', path, body: body);
@@ -118,6 +118,7 @@ class ApiClient {
     Map<String, String?>? query,
     bool auth = true,
     bool retryOn401 = true,
+    Duration? timeout,
   }) async {
     final params = <String, String>{
       for (final e in (query ?? const {}).entries)
@@ -138,7 +139,7 @@ class ApiClient {
     http.Response response;
     try {
       response = await http.Response.fromStream(
-        await _http.send(request).timeout(_timeout),
+        await _http.send(request).timeout(timeout ?? _timeout),
       );
     } on TimeoutException {
       throw const ApiException(0, 'TIMEOUT', 'The server took too long to answer. Try again.');
@@ -153,7 +154,7 @@ class ApiClient {
     if (response.statusCode == 401 && auth && retryOn401) {
       final refreshed = await refresh();
       if (refreshed) {
-        return _send(method, path, body: body, query: query, retryOn401: false);
+        return _send(method, path, body: body, query: query, retryOn401: false, timeout: timeout);
       }
       onSessionExpired?.call();
     }

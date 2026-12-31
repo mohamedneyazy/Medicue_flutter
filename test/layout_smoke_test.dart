@@ -291,7 +291,16 @@ void main() {
     }
     await tester.tap(find.text('Medicines').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Stopped medicines'));
+    // It starts under the Add button; the page scrolls it clear, as a user would.
+    final stopped = find.textContaining('Stopped medicines');
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(stopped).overlaps(tester.getRect(find.byType(FloatingActionButton))),
+      isFalse,
+      reason: 'the page must leave room to scroll the row past the Add button',
+    );
+    await tester.tap(stopped);
     await tester.pumpAndSettle();
     expect(find.text('Augmentin 1 g'), findsOneWidget);
   });

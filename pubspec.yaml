@@ -25,6 +25,7 @@ dependencies:
     sdk: flutter
   pdf: ^3.12.0
   printing: ^5.14.3
+  url_launcher: ^6.3.3
 
 # image 4.11.0 declares archive ^4.0.9 but calls ZLibDecoder.decodeLazy, which that
 # version does not have, so anything touching the PDF code fails to compile. Pinned

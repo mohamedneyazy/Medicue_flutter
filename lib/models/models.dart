@@ -739,6 +739,26 @@ class CameraTestSlot {
       );
 }
 
+/// The upper edge of one wall of the drawer in a photo: its top and bottom end,
+/// as fractions (0..1) of the photo's width and height.
+class SlotLine {
+  final Offset top;
+  final Offset bottom;
+
+  const SlotLine(this.top, this.bottom);
+
+  factory SlotLine.fromJson(Object? j) {
+    final ends = _outline(j);
+    return SlotLine(ends[0], ends[1]);
+  }
+
+  List<List<double>> toJson() => [
+        for (final p in [top, bottom]) [_fraction(p.dx), _fraction(p.dy)],
+      ];
+
+  static double _fraction(double v) => double.parse(v.clamp(0.0, 1.0).toStringAsFixed(5));
+}
+
 class CameraTestPhoto {
   final String snapshotId;
   final DateTime capturedAt;
@@ -746,10 +766,18 @@ class CameraTestPhoto {
   final int width;
   final int height;
 
-  /// False when the corner markers were not found: the slots are only a guess.
+  /// False when the server doesn't know where the slots are: they are only a guess.
   final bool aligned;
   final int markersFound;
+
+  /// 0 for the printed drawer: it has no corner markers, the owner sets the slot positions.
   final int markersTotal;
+
+  /// The slot positions the owner set: the 5 walls, slot 1 first. Null: not set yet.
+  final List<SlotLine>? slotEdges;
+
+  /// Why the slots were not found, in the server's words; null when they were.
+  final String? error;
   final String modelVersion;
   final List<CameraTestSlot> slots;
 
@@ -762,9 +790,30 @@ class CameraTestPhoto {
     required this.aligned,
     required this.markersFound,
     required this.markersTotal,
+    this.slotEdges,
+    this.error,
     required this.modelVersion,
     required this.slots,
   });
+
+  /// The camera moved since the owner set the slot positions.
+  bool get cameraMoved => !aligned && (error?.contains('camera moved') ?? false);
+
+  /// The same photo and results, with the link of a picture that is already loaded.
+  CameraTestPhoto withUrl(String url) => CameraTestPhoto(
+        snapshotId: snapshotId,
+        capturedAt: capturedAt,
+        url: url,
+        width: width,
+        height: height,
+        aligned: aligned,
+        markersFound: markersFound,
+        markersTotal: markersTotal,
+        slotEdges: slotEdges,
+        error: error,
+        modelVersion: modelVersion,
+        slots: slots,
+      );
 
   factory CameraTestPhoto.fromJson(Map<String, dynamic> j) => CameraTestPhoto(
         snapshotId: j['snapshot_id'] as String,
@@ -775,6 +824,8 @@ class CameraTestPhoto {
         aligned: j['aligned'] as bool,
         markersFound: j['markers_found'] as int,
         markersTotal: j['markers_total'] as int,
+        slotEdges: (j['slot_edges'] as List?)?.map(SlotLine.fromJson).toList(),
+        error: j['error'] as String?,
         modelVersion: j['model_version'] as String,
         slots: (j['slots'] as List)
             .cast<Map<String, dynamic>>()
@@ -796,5 +847,64 @@ class CameraTest {
         photo: j['photo'] == null
             ? null
             : CameraTestPhoto.fromJson(j['photo'] as Map<String, dynamic>),
+      );
+}
+
+/// What kind of answer the assistant gave.
+class ChatKind {
+  static const emergency = 'emergency';
+  static const refusal = 'refusal';
+  static const ownData = 'own_data';
+  static const medicineInfo = 'medicine_info';
+  static const help = 'help';
+  static const unknown = 'unknown';
+}
+
+/// Where an answer comes from.
+class ChatSource {
+  final String title;
+  final String? url;
+
+  const ChatSource({required this.title, required this.url});
+
+  /// The page to open, or null. Web pages only: nothing else from the server is opened.
+  Uri? get link {
+    final uri = Uri.tryParse(url ?? '');
+    return uri != null && uri.host.isNotEmpty && (uri.isScheme('https') || uri.isScheme('http'))
+        ? uri
+        : null;
+  }
+
+  factory ChatSource.fromJson(Map<String, dynamic> j) =>
+      ChatSource(title: j['title'] as String, url: j['url'] as String?);
+}
+
+/// POST /chat: the assistant's answer to one question.
+class ChatAnswer {
+  final String kind;
+  final String text;
+  final List<ChatSource> sources;
+  final String? emergencyNumber;
+
+  /// The language of [text], 'ar' or 'en'.
+  final String? language;
+
+  const ChatAnswer({
+    required this.kind,
+    required this.text,
+    this.sources = const [],
+    this.emergencyNumber,
+    this.language,
+  });
+
+  factory ChatAnswer.fromJson(Map<String, dynamic> j) => ChatAnswer(
+        kind: j['kind'] as String,
+        text: j['answer'] as String,
+        sources: ((j['sources'] as List?) ?? const [])
+            .cast<Map<String, dynamic>>()
+            .map(ChatSource.fromJson)
+            .toList(),
+        emergencyNumber: j['emergency_number'] as String?,
+        language: j['language'] as String?,
       );
 }

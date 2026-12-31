@@ -8,6 +8,7 @@ import '../api/medicue_api.dart';
 import '../api/token_store.dart';
 import '../config.dart';
 import '../models/models.dart';
+import 'chat.dart';
 import 'firebase_push_platform.dart';
 import 'google_identity.dart';
 import 'push_notifications.dart';
@@ -30,6 +31,9 @@ class AppSession extends ChangeNotifier {
   /// Lets the session send the app back to login when the refresh token dies.
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   VoidCallback? onLoggedOut;
+
+  /// The conversation with the assistant, for the signed-in person only.
+  late final ChatConversation chat = ChatConversation(api);
 
   /// Dose reminders on the phone. Tests get one that does nothing.
   final PhoneReminders reminders;
@@ -157,8 +161,24 @@ class AppSession extends ChangeNotifier {
     // resume in the middle of logging out cannot start a sync for the person
     // who is leaving.
     _user = null;
-    await reminders.clear();
-    await api.logout();
+    chat.clear();
+    await _clearReminders();
+    try {
+      await api.logout();
+    } catch (_) {}
+    await _leaveAccount();
+  }
+
+  /// Takes the reminders off the phone. A failure must not stop someone from
+  /// leaving an account: the login screen would never open.
+  Future<void> _clearReminders() async {
+    try {
+      await reminders.clear().timeout(const Duration(seconds: 8));
+    } catch (_) {}
+  }
+
+  /// The last step of logging out and of deleting the account.
+  Future<void> _leaveAccount() async {
     // So the next "Continue with Google" lets the user pick an account again.
     try {
       await google?.signOut().timeout(const Duration(seconds: 5));
@@ -184,17 +204,15 @@ class AppSession extends ChangeNotifier {
     } catch (_) {}
     await api.deleteAccount();
     _user = null; // as in logout(): no sync can start for this account now
-    await reminders.clear();
-    try {
-      await google?.signOut().timeout(const Duration(seconds: 5));
-    } catch (_) {}
-    notifyListeners();
-    onLoggedOut?.call();
+    chat.clear();
+    await _clearReminders();
+    await _leaveAccount();
   }
 
   void _expired() {
     if (_user == null) return;
     _user = null;
+    chat.clear();
     // clear() stops a running sync before its first await, so not waiting here
     // still keeps this person's dose reminders off the phone.
     unawaited(reminders.clear());

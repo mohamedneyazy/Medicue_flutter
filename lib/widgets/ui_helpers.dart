@@ -7,11 +7,22 @@ import '../services/app_prefs.dart';
 import 'common_widgets.dart';
 import '../l10n/tr.dart';
 
-/// Shows the backend's own message for an API error (it is written for users).
+/// What to tell the user about [error]: the backend's own message (it is written
+/// for users), or the app's for errors whose message has no fixed text.
+String errorText(Object error) {
+  if (error is! ApiException) return tr('Something went wrong. Try again.');
+  return switch (error.code) {
+    'RATE_LIMITED' => tr('Too many attempts. Wait a minute and try again.'),
+    // the client replaces the text of every 5xx answer with a general one
+    'VISION_NOT_READY' => tr('The camera test isn\'t available right now. Try again later.'),
+    'STORAGE_UNAVAILABLE' => tr('Photo storage is unavailable. Try again later.'),
+    _ => tr(error.message),
+  };
+}
+
 void showError(BuildContext context, Object error) {
   if (!context.mounted) return;
-  final message = error is ApiException ? tr(error.message) : tr('Something went wrong. Try again.');
-  _snack(context, message, Icons.error_outline_rounded, Colors.red.shade700);
+  _snack(context, errorText(error), Icons.error_outline_rounded, Colors.red.shade700);
 }
 
 void showInfo(BuildContext context, String message) {
@@ -170,8 +181,7 @@ class ErrorRetry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final message =
-        error is ApiException ? tr((error as ApiException).message) : tr('Something went wrong.');
+    final message = errorText(error);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(30),

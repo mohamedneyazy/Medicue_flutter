@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../api/api_client.dart';
 import '../services/app_session.dart';
 import '../widgets/animations.dart';
 import '../widgets/common_widgets.dart';
@@ -403,16 +402,20 @@ Future<void> confirmDeleteAccount(BuildContext context) async {
   );
   if (confirmed != true || !context.mounted) return;
 
-  showDialog<void>(
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final waiting = DialogRoute<void>(
     context: context,
     barrierDismissible: false,
     builder: (_) => const Center(child: CircularProgressIndicator(color: Colors.white)),
   );
+  navigator.push(waiting);
   try {
     await session.deleteAccount(); // returns to the login screen
-  } on ApiException catch (e) {
-    if (context.mounted) {
-      Navigator.of(context, rootNavigator: true).pop();
+  } catch (e) {
+    // Whatever went wrong, close the waiting circle: it can't be closed by hand. Only the circle: if
+    // the session ended, the login page has already replaced it.
+    if (context.mounted && waiting.isActive) {
+      navigator.removeRoute(waiting);
       showError(context, e);
     }
   }

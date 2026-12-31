@@ -16,6 +16,7 @@ import '../widgets/states.dart';
 import '../widgets/ui_helpers.dart';
 import 'add_medicine_page.dart';
 import 'caregivers_page.dart';
+import 'chat_page.dart';
 import 'devices_page.dart';
 import 'dose_history_page.dart';
 import 'dose_photos_page.dart';
@@ -357,6 +358,8 @@ class _PatientDashboardState extends State<PatientDashboard> with WidgetsBinding
           const SizedBox(height: 22),
           enter(buildProgressCard()),
           const SizedBox(height: 14),
+          enter(buildAskCard()),
+          const SizedBox(height: 14),
           enter(buildWeekStrip()),
           const SizedBox(height: 14),
           enter(
@@ -466,6 +469,43 @@ class _PatientDashboardState extends State<PatientDashboard> with WidgetsBinding
       ],
     );
   }
+
+  // ASK MEDICUE
+
+  Widget buildAskCard() => Pressable(
+    onTap: () => openPage(const ChatPage()),
+    child: CardBox(
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          const IconTile(Icons.chat_bubble_outline_rounded),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr('Ask MediCue'),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.dark,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  tr('About your doses and medicines'),
+                  style: const TextStyle(fontSize: 13, color: AppColors.textGrey),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right, color: AppColors.textGrey),
+        ],
+      ),
+    ),
+  );
 
   // DAILY PROGRESS
 

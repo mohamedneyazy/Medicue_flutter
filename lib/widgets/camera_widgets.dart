@@ -19,6 +19,16 @@ class CameraColors {
   static const danger = (Color(0xFFFDECEC), Color(0xFFC63B3B));
 }
 
+/// One colour per slot: 1 red, 2 blue, 3 orange, 4 purple.
+const slotColors = [
+  Color(0xFFE53935),
+  Color(0xFF1E88E5),
+  Color(0xFFFB8C00),
+  Color(0xFF8E24AA),
+];
+
+Color slotColor(int slotNumber) => slotColors[(slotNumber - 1) % slotColors.length];
+
 /// A small pill-shaped label with an icon.
 class InfoChip extends StatelessWidget {
   final IconData icon;

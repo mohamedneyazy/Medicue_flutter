@@ -120,12 +120,12 @@ void main() {
     expect(find.text('Waiting for the first photo…'), findsOneWidget);
 
     answer = {'problem': null, 'photo': photoJson()};
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 8));
     await tester.pumpAndSettle();
     expect(find.byType(CameraTestPicture), findsOneWidget);
 
     answer = {'problem': null, 'photo': photoJson(id: 'snap2')};
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 8));
     await tester.pumpAndSettle();
     expect(tester.widget<CameraTestPicture>(find.byType(CameraTestPicture)).photo.snapshotId, 'snap2');
   });
