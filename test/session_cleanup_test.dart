@@ -12,6 +12,8 @@ import 'package:mediguard/services/app_session.dart';
 import 'package:mediguard/services/google_identity.dart';
 import 'package:mediguard/services/reminders.dart';
 
+import 'layout_smoke_test.dart' as smoke;
+
 /// Signing out has to take this person's dose reminders off the phone and leave
 /// them off. A reminder names the medicine, so one left behind would tell
 /// whoever picks the phone up next what the last person takes.
@@ -176,6 +178,40 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.text('open').hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('deleting with a session that ended leaves the login page', (tester) async {
+      session = AppSession(
+        _api(answer: (_) => http.Response(jsonEncode({'code': 'INVALID_TOKEN'}), 401)),
+      );
+      session.onLoggedOut = () => session.navigatorKey.currentState?.pushAndRemoveUntil(
+            MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('login page'))),
+            (_) => false,
+          );
+      await session.api.client.setTokens('a', 'r');
+      session.updateUser(smoke.user(1));
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: session.navigatorKey,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => confirmDeleteAccount(context),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'DELETE');
+      await tester.pump();
+      await tester.tap(find.text('Delete forever'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('login page').hitTestable(), findsOneWidget);
     });
 
     test('a refresh token that died clears them too', () async {
