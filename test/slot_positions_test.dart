@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -307,6 +308,41 @@ void main() {
     expect(savedLines()[2][0][0], closeTo(0.5 + 0.1 / 1.6, 0.002));
   });
 
+  testWidgets('turning the phone while zoomed in keeps the same spot in the middle',
+      (tester) async {
+    await open(tester, edges: savedEdges);
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.byTooltip('Zoom in'));
+      await tester.pumpAndSettle();
+    }
+    final viewer = find.byType(InteractiveViewer);
+    final photo = find.descendant(of: viewer, matching: find.byType(RawImage));
+    // Where the middle of the visible area is on the photo, 0..1.
+    Offset middle() {
+      final r = tester.getRect(photo);
+      final p = tester.getCenter(viewer) - r.topLeft;
+      return Offset(p.dx / r.width, p.dy / r.height);
+    }
+
+    // The bottom right corner of the drawer.
+    final view = tester.widget<InteractiveViewer>(viewer).transformationController!;
+    final move = tester.getCenter(viewer) - tester.getCenter(handle(4, 'bottom'));
+    view.value = view.value.clone()..leftTranslateByDouble(move.dx, move.dy, 0, 1);
+    await tester.pumpAndSettle();
+    final before = middle();
+    expect(before.dx, closeTo(0.9, 0.01));
+    expect(before.dy, closeTo(0.8, 0.01));
+
+    for (final size in [const Size(740, 360), const Size(360, 740)]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpAndSettle();
+      expect((middle() - before).distance, lessThan(0.02), reason: '$size');
+      expect(handle(4, 'bottom').hitTestable(), findsOneWidget, reason: '$size');
+    }
+  });
+
   testWidgets('crossed lines are not sent', (tester) async {
     final closed = await open(tester);
     await tester.tap(find.text('Next'));
@@ -403,6 +439,18 @@ void main() {
     expect(find.bySemanticsLabel('Line 5 of 5, bottom end'), findsOneWidget);
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    final data = tester
+        .getSemantics(find.bySemanticsLabel('Line 1 of 5, top end'))
+        .getSemanticsData();
+    expect(data.hasAction(SemanticsAction.customAction), isTrue);
+    for (final scroll in [
+      SemanticsAction.scrollLeft,
+      SemanticsAction.scrollRight,
+      SemanticsAction.scrollUp,
+      SemanticsAction.scrollDown,
+    ]) {
+      expect(data.hasAction(scroll), isFalse, reason: 'it would move the line a long way');
+    }
     semantics.dispose();
   });
 

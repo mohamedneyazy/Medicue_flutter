@@ -66,6 +66,9 @@ class _SlotPositionsPageState extends State<SlotPositionsPage> {
   final TransformationController view = TransformationController();
   Size _box = Size.zero;
 
+  /// The spot of the photo to put back in the middle after the box changed its size.
+  Offset? _keepInMiddle;
+
   _Handle? dragging;
   Offset _dragPoint = Offset.zero;
 
@@ -261,16 +264,34 @@ class _SlotPositionsPageState extends State<SlotPositionsPage> {
     return Offset((p.dx - r.left) / r.width, (p.dy - r.top) / r.height);
   }
 
-  void zoomBy(double factor) {
-    final next = (zoom * factor).clamp(1.0, _maxZoom);
-    final middle = _box.center(Offset.zero);
-    final still = view.toScene(middle);
-    // Keep the middle in place, but never show anything outside the picture.
-    double shift(double middle, double still, double side) =>
-        (middle - still * next).clamp(side - side * next, 0.0);
-    view.value = Matrix4.diagonal3Values(next, next, 1)
-      ..setTranslationRaw(shift(middle.dx, still.dx, _box.width),
-          shift(middle.dy, still.dy, _box.height), 0);
+  void zoomBy(double factor) => _show(
+      view.toScene(_box.center(Offset.zero)), (zoom * factor).clamp(1.0, _maxZoom));
+
+  /// Puts a point of the unzoomed box in the middle, but never shows anything outside the picture.
+  void _show(Offset point, double zoom) {
+    double shift(double point, double side) =>
+        (side / 2 - point * zoom).clamp(side - side * zoom, 0.0);
+    view.value = Matrix4.diagonal3Values(zoom, zoom, 1)
+      ..setTranslationRaw(shift(point.dx, _box.width), shift(point.dy, _box.height), 0);
+  }
+
+  /// Takes the new size of the box, after turning the phone for example. The zoom and shift belong to
+  /// the old size: without this the photo could end up out of sight.
+  void _resize(Size size) {
+    if (size == _box) return;
+    if (!_box.isEmpty && zoom > 1 && _keepInMiddle == null) {
+      _keepInMiddle = _toPhoto(_box.center(Offset.zero));
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final spot = _keepInMiddle!;
+        _keepInMiddle = null;
+        if (!mounted) return;
+        final r = _photoBox;
+        _show(Offset(r.left + spot.dx * r.width, r.top + spot.dy * r.height), zoom);
+        final handle = dragging;
+        if (handle != null) _dragPoint = _toScreen(pointOf(handle));
+      });
+    }
+    _box = size;
   }
 
   void _startDrag(Offset finger) {
@@ -322,6 +343,8 @@ class _SlotPositionsPageState extends State<SlotPositionsPage> {
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
+          // Otherwise a screen reader's scroll drags the line a long way. It has the steps above.
+          excludeFromSemantics: true,
           onPanStart: (d) => _startDrag(corner + d.localPosition),
           onPanUpdate: (d) => _drag(d.delta),
           onPanEnd: (_) => _endDrag(),
@@ -364,7 +387,7 @@ class _SlotPositionsPageState extends State<SlotPositionsPage> {
       textDirection: TextDirection.ltr,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          _box = constraints.biggest;
+          _resize(constraints.biggest);
           final box = _photoBox;
           return AnimatedBuilder(
             animation: view,
