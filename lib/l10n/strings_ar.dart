@@ -695,6 +695,8 @@ const Map<String, String> arabicStrings = {
   'Step 1 of 2: the corners': 'الخطوة 1 من 2: الأركان',
   'Drag the 4 circles to the corners of the drawer, on the upper edge of its walls. Number 1 must be on slot 1 of your bottle. If not, tap "Swap sides".': 'اسحب الدوائر الأربع إلى أركان الدرج، على الحافة العليا للجدران. يجب أن يكون الرقم 1 على الخانة 1 في زجاجتك. إن لم يكن كذلك، اضغط "عكس الجهتين".',
   'Step 2 of 2: the walls': 'الخطوة 2 من 2: الجدران',
+  'This app can\'t be used': 'لا يمكن استخدام هذا التطبيق',
+  'It was built with a server address that is not secure, so your data would not be protected. Please ask the MediCue team for the right app. Its server address starts with https.': 'عنوان الخادم في هذه النسخة غير آمن، لذلك لن تكون بياناتك محمية. اطلب النسخة الصحيحة من فريق MediCue. عنوان الخادم فيها يبدأ بـ https.',
   'Zoom in. Drag each circle until every line is on the upper edge of a wall between two slots.': 'كبّر الصورة. اسحب كل دائرة حتى يصبح كل خط على الحافة العليا لجدار بين خانتين.',
   'Swap sides': 'عكس الجهتين',
   'Start again': 'البدء من جديد',

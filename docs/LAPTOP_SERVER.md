@@ -6,7 +6,8 @@ change.
 
 ## Why a special build
 
-A normal Android release refuses plain `http://`, and a laptop has no certificate for `https://`. Don't
+A release of the app refuses a plain `http://` address: it only shows "This app can't be used"
+(`AppConfig.isInsecureRelease` in `lib/config.dart`). A laptop has no certificate for `https://`. Don't
 switch that protection off in the release. Use the **profile** build instead:
 
 | Build | Plain HTTP | Use it for |
@@ -15,7 +16,8 @@ switch that protection off in the release. Use the **profile** build instead:
 | `--profile` | allowed | **the laptop backup**: as fast as a release, named "MediCue Laptop" on the phone |
 | `--debug` | allowed | development only, slow |
 
-Only `android/app/src/profile/AndroidManifest.xml` allows it, so a release can't get it by accident.
+The check is in the app itself, because Android's own setting (`usesCleartextTraffic`) doesn't cover the
+connections of a Flutter app.
 
 ## 1. The network (once)
 

@@ -7,7 +7,8 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <!-- The profile build is the "laptop" app for the discussion: as fast as a release, but
          it may talk plain HTTP to a laptop on the same Wi-Fi (docs/LAPTOP_SERVER.md). It has
-         its own name, so nobody takes it for the real app. Release builds still refuse HTTP. -->
+         its own name, so nobody takes it for the real app. A release
+         with an HTTP address stops at the start (AppConfig.isInsecureRelease). -->
     <application
         android:label="MediCue Laptop"
         android:usesCleartextTraffic="true"
