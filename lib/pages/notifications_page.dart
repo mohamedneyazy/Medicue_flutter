@@ -62,6 +62,7 @@ String notificationText(AppNotification n, {String? patientName}) {
     return message;
   }
   final med = n.medicineName ?? tr('a medicine');
+  final ownMed = n.medicineName ?? tr('your medicine');
   final patient = patientName ?? tr('Your patient');
   final slot = n.slotNumber;
   final time = n.scheduledAt == null ? null : formatTime(n.scheduledAt!);
@@ -72,6 +73,16 @@ String notificationText(AppNotification n, {String? patientName}) {
         ? tr('{patient} missed {medicine}.', {'patient': patient, 'medicine': med})
         : tr('{patient} missed {medicine} at {time}.',
             {'patient': patient, 'medicine': med, 'time': time}),
+    NotificationType.lowSupply when n.supplyReason == SupplyReason.stripEmpty => slot == null
+        ? tr('A slot looks empty. Please check it and add a new strip of {medicine}.',
+            {'medicine': ownMed})
+        : tr('Slot {slot} looks empty. Please check it and add a new strip of {medicine}.',
+            {'medicine': ownMed, 'slot': slot}),
+    NotificationType.lowSupply when n.supplyReason == SupplyReason.stripLastPill => slot == null
+        ? tr('A slot looks like it has only one pill left. Please check it and add a new strip of {medicine} soon.',
+            {'medicine': ownMed})
+        : tr('Slot {slot} looks like it has only one pill left. Please check it and add a new strip of {medicine} soon.',
+            {'medicine': ownMed, 'slot': slot}),
     NotificationType.lowSupply => slot == null
         ? tr('{medicine} is running low. Refill soon.', {'medicine': med})
         : tr('{medicine} is running low in slot {slot}. Refill soon.',

@@ -721,6 +721,12 @@ const Map<String, String> arabicStrings = {
   'The lines you moved are not saved yet.': 'الخطوط التي حركتها لم تُحفظ بعد.',
   'Leave': 'خروج',
 
+  // New-strip reminder: the camera saw an empty or almost empty strip.
+  'Slot {slot} looks empty. Please check it and add a new strip of {medicine}.': 'يبدو أن الخانة {slot} فارغة. من فضلك تأكد منها وأضف شريطًا جديدًا من {medicine}.',
+  'A slot looks empty. Please check it and add a new strip of {medicine}.': 'يبدو أن إحدى الخانات فارغة. من فضلك تأكد منها وأضف شريطًا جديدًا من {medicine}.',
+  'Slot {slot} looks like it has only one pill left. Please check it and add a new strip of {medicine} soon.': 'يبدو أنه لم يتبقَّ في الخانة {slot} إلا حبة واحدة. من فضلك تأكد منها وأضف شريطًا جديدًا من {medicine} قريبًا.',
+  'A slot looks like it has only one pill left. Please check it and add a new strip of {medicine} soon.': 'يبدو أنه لم يتبقَّ في إحدى الخانات إلا حبة واحدة. من فضلك تأكد منها وأضف شريطًا جديدًا من {medicine} قريبًا.',
+
   // Ask MediCue.
   'Ask MediCue': 'اسأل MediCue',
   'About your doses and medicines': 'عن جرعاتك وأدويتك',
